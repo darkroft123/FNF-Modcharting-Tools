@@ -51,19 +51,22 @@ class SustainRenderer {
 		var animName = (daNote.animation.curAnim != null) ? daNote.animation.curAnim.name : "";
 		var isHoldEnd = animName.endsWith("end");
 
-		var noteW:Float = (daNote.frameWidth > 0 ? daNote.frameWidth : 160) * noteData.scaleX;
+		var baseScaleX:Float = (NoteMovement.defaultScale != null && noteData.lane >= 0 && noteData.lane < NoteMovement.defaultScale.length)
+			? NoteMovement.defaultScale[noteData.lane]
+			: noteData.scaleX;
+		var noteW:Float = (daNote.frameWidth > 0 ? daNote.frameWidth : 160) * baseScaleX;
 		var noteOffsetX:Float = ModchartUtil.getNoteOffsetX(daNote, renderer.instance);
 		var thisNotePos:Vector3D;
 		if (changeX) {
 			_vec3.setTo(
-				noteData.x + (noteW / 2) + noteOffsetX,
+				noteData.x + (noteW * 0.5) + noteOffsetX,
 				noteData.y + (daNote.height / 2),
 				noteData.z * 0.001
 			);
 			thisNotePos = ModchartUtil.calculatePerspective(
 				_vec3,
 				ModchartUtil.defaultFOV * (Math.PI / 180),
-				-(noteW / 2),
+				-(noteW * 0.5),
 				-(daNote.height / 2)
 			);
 		} else {
@@ -98,7 +101,7 @@ class SustainRenderer {
 		var savedOffsetX = daNote.offset.x;
 		var savedOffsetY = daNote.offset.y;
 		daNote.mesh = null;
-		daNote.offset.set(0, 0);
+		daNote.offset.y = 0;
 		if (noteData.hasColorFill) daNote.shader = null;
 		daNote.draw();
 		daNote.shader = savedNoteShader;
@@ -156,7 +159,10 @@ class SustainRenderer {
 
 		var lane = noteData.lane;
 		var yOffsetThingy = (NoteMovement.arrowSizes[lane] / 2);
-		var noteW:Float = (daNote.frameWidth > 0 ? daNote.frameWidth : 160) * noteData.scaleX;
+		var baseScaleX:Float = (NoteMovement.defaultScale != null && lane >= 0 && lane < NoteMovement.defaultScale.length)
+			? NoteMovement.defaultScale[lane]
+			: noteData.scaleX;
+		var noteW:Float = (daNote.frameWidth > 0 ? daNote.frameWidth : 160) * baseScaleX;
 		var noteOffsetX:Float = ModchartUtil.getNoteOffsetX(daNote, renderer.instance);
 
 		var animName = (daNote.animation.curAnim != null) ? daNote.animation.curAnim.name : "";
@@ -206,14 +212,14 @@ class SustainRenderer {
 		}
 
 		_vec3.setTo(
-			noteData.x + thisXOffset + (noteW / 2) + noteOffsetX,
+			noteData.x + thisXOffset + (noteW * 0.5) + noteOffsetX,
 			noteData.y + (NoteMovement.arrowSizes[noteData.lane] / 2),
 			noteData.z * 0.001
 		);
 		var thisNotePos = ModchartUtil.calculatePerspective(
 			_vec3,
 			ModchartUtil.defaultFOV * (Math.PI / 180),
-			-(noteW / 2),
+			0,
 			yOffsetThingy - (NoteMovement.arrowSizes[noteData.lane] / 2)
 		);
 
@@ -264,17 +270,19 @@ class SustainRenderer {
 		renderer.modifierTable.applyNoteMods(result, lane, curPos, pf);
 		result.finalizeColorFill();
 
-		var noteW:Float = (daNote.frameWidth > 0 ? daNote.frameWidth : 160) * result.scaleX;
-		var arrowSize = NoteMovement.arrowSizes[lane] / 2;
+		var baseScaleX:Float = (NoteMovement.defaultScale != null && lane >= 0 && lane < NoteMovement.defaultScale.length)
+			? NoteMovement.defaultScale[lane]
+			: result.scaleX;
+		var noteW:Float = (daNote.frameWidth > 0 ? daNote.frameWidth : 160) * baseScaleX;
 		_vec3b.setTo(
-			result.x + xOffset + (noteW / 2) + ModchartUtil.getNoteOffsetX(daNote, renderer.instance),
+			result.x + xOffset + (noteW * 0.5) + ModchartUtil.getNoteOffsetX(daNote, renderer.instance),
 			result.y + (NoteMovement.arrowSizes[result.lane] / 2),
 			result.z * 0.001
 		);
 		var finalPos = ModchartUtil.calculatePerspective(
 			_vec3b,
 			ModchartUtil.defaultFOV * (Math.PI / 180),
-			-(noteW / 2),
+			0,
 			0
 		);
 		result.x = finalPos.x;

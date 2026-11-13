@@ -146,7 +146,10 @@ class NoteRenderer {
 			return;
 		var thisNotePos:Vector3D;
 
-		var noteW:Float = (daNote.frameWidth > 0 ? daNote.frameWidth : 160) * noteData.scaleX;
+		var baseScaleX:Float = (NoteMovement.defaultScale != null && noteData.lane >= 0 && noteData.lane < NoteMovement.defaultScale.length)
+			? NoteMovement.defaultScale[noteData.lane]
+			: noteData.scaleX;
+		var noteW:Float = (daNote.frameWidth > 0 ? daNote.frameWidth : 160) * baseScaleX;
 		var noteOffsetX:Float = (Std.isOfType(daNote, Note)) ? ModchartUtil.getNoteOffsetX(cast daNote, renderer.instance) : 0;
 
 		if (changeX) {

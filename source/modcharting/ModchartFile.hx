@@ -358,29 +358,31 @@ class ModchartFile {
 		if (data == null || renderer == null)
 			return;
 		renderer.eventManager.clearEvents();
+		ModchartFuncs.resetShiftCounters();
 		for (i in data.events) {
 			if (i[EVENT_REPEAT] == null) // add repeat data if it doesnt exist
 				i[EVENT_REPEAT] = [false, 1, 0];
 
 			if (i[EVENT_REPEAT][EVENT_REPEATBOOL]) {
 				for (j in 0...(Std.int(i[EVENT_REPEAT][EVENT_REPEATCOUNT]) + 1)) {
-					addEvent(i, (j * i[EVENT_REPEAT][EVENT_REPEATBEATGAP]));
+					addEvent(i, (j * i[EVENT_REPEAT][EVENT_REPEATBEATGAP]), j);
 				}
 			} else {
-				addEvent(i);
+				addEvent(i, 0, -1);
 			}
 		}
 	}
 
-	public function addEvent(i:Array<Dynamic>, ?beatOffset:Float = 0) {
+	public function addEvent(i:Array<Dynamic>, ?beatOffset:Float = 0, repeatStep:Int = -1) {
 		var rawTime:Dynamic = i[EVENT_DATA][EVENT_TIME];
 		var times:Array<Float> = [];
+		var stepForTime:Int = repeatStep >= 0 ? repeatStep : 0;
 
 		if (Std.isOfType(rawTime, String)) {
 			var timeStr:String = rawTime;
 			var timeParts = ModchartUtil.splitArgs(timeStr);
 			for (t in timeParts) {
-				var parsed = ModchartUtil.resolveNumeric(t, beatOffset);
+				var parsed = ModchartUtil.resolveNumeric(t, beatOffset, stepForTime);
 				if (!Math.isNaN(parsed))
 					times.push(parsed + beatOffset);
 			}
@@ -402,7 +404,7 @@ class ModchartFile {
 				var easeTimeParts = ModchartUtil.splitArgs(easeTimeRaw);
 				var easeTimes:Array<Float> = [];
 				for (t in easeTimeParts) {
-					var parsed = ModchartUtil.resolveNumeric(t, times[0]);
+					var parsed = ModchartUtil.resolveNumeric(t, times[0], stepForTime);
 					if (!Math.isNaN(parsed)) easeTimes.push(parsed);
 				}
 				if (easeTimes.length == 0) easeTimes.push(1);
@@ -412,21 +414,59 @@ class ModchartFile {
 				if (eases.length == 0) eases.push("linear");
 
 				for (p in 0...pairCount) {
+					var rawValStr = args[p * 2];
+					var pairData = rawValStr + "," + args[p * 2 + 1];
 					var pairTime = times.length > p ? times[p] : times[times.length - 1];
 					var pairEaseTime = easeTimes.length > p ? easeTimes[p] : easeTimes[easeTimes.length - 1];
 					var pairEase = eases.length > p ? eases[p] : eases[eases.length - 1];
-					var pairData = args[p * 2] + "," + args[p * 2 + 1];
 
-					ModchartFuncs.ease(pairTime, pairEaseTime, pairEase, pairData, renderer.instance);
+					if (repeatStep >= 0) {
+						ModchartFuncs.ease(pairTime, pairEaseTime, pairEase, pairData, renderer.instance, null, repeatStep);
+					} else if (times.length > 1 && pairCount == 1) {
+						for (tIdx in 0...times.length) {
+							var tVal = times[tIdx];
+							var etVal = easeTimes.length > tIdx ? easeTimes[tIdx] : pairEaseTime;
+							var eVal = eases.length > tIdx ? eases[tIdx] : pairEase;
+							ModchartFuncs.ease(tVal, etVal, eVal, pairData, renderer.instance, null, tIdx);
+						}
+					} else {
+						var shiftSteps = ModchartUtil.getShiftCount(rawValStr);
+						if (shiftSteps > 1) {
+							var stepGap:Float = (pairEaseTime > 0) ? pairEaseTime : ((i[EVENT_REPEAT] != null && i[EVENT_REPEAT][EVENT_REPEATBEATGAP] > 0) ? Std.parseFloat(Std.string(i[EVENT_REPEAT][EVENT_REPEATBEATGAP])) : 1.0);
+							for (s in 0...shiftSteps) {
+								ModchartFuncs.ease(pairTime + (s * stepGap), pairEaseTime, pairEase, pairData, renderer.instance, null, s);
+							}
+						} else {
+							ModchartFuncs.ease(pairTime, pairEaseTime, pairEase, pairData, renderer.instance, null, -1);
+						}
+					}
 				}
 			case "set":
 				var fullArgsStr:String = i[EVENT_DATA][EVENT_SETDATA];
 				var args = ModchartUtil.splitArgs(fullArgsStr);
 				var pairCount = Math.floor(args.length / 2);
 				for (p in 0...pairCount) {
+					var rawValStr = args[p * 2];
+					var pairData = rawValStr + "," + args[p * 2 + 1];
 					var pairTime = times.length > p ? times[p] : times[times.length - 1];
-					var pairData = args[p * 2] + "," + args[p * 2 + 1];
-					ModchartFuncs.set(pairTime, pairData, renderer.instance);
+
+					if (repeatStep >= 0) {
+						ModchartFuncs.set(pairTime, pairData, renderer.instance, repeatStep);
+					} else if (times.length > 1 && pairCount == 1) {
+						for (tIdx in 0...times.length) {
+							ModchartFuncs.set(times[tIdx], pairData, renderer.instance, tIdx);
+						}
+					} else {
+						var shiftSteps = ModchartUtil.getShiftCount(rawValStr);
+						if (shiftSteps > 1) {
+							var stepGap:Float = (i[EVENT_REPEAT] != null && i[EVENT_REPEAT][EVENT_REPEATBEATGAP] > 0) ? Std.parseFloat(Std.string(i[EVENT_REPEAT][EVENT_REPEATBEATGAP])) : 1.0;
+							for (s in 0...shiftSteps) {
+								ModchartFuncs.set(pairTime + (s * stepGap), pairData, renderer.instance, s);
+							}
+						} else {
+							ModchartFuncs.set(pairTime, pairData, renderer.instance, -1);
+						}
+					}
 				}
 			case "hscript":
 				// maybe just run some code???

@@ -417,7 +417,41 @@ class ModchartUtil {
 		`Math.random()`, `random(-20, 20)`, `180 / Math.PI`, etc.).
 		Returns `Math.NaN` if the input is a non-numeric identifier (like a camera layer name).
 	**/
-	public static function resolveNumeric(rawValue:Dynamic, ?eventBeat:Float):Float {
+	static function _splitSpaceNumbers(s:String):Array<Float> {
+		if (s.indexOf(' ') == -1 && s.indexOf('\t') == -1)
+			return null;
+		var parts = s.split(' ');
+		var nums:Array<Float> = [];
+		for (rawPart in parts) {
+			var p = rawPart.trim();
+			if (p.length == 0)
+				continue;
+			if (!isPureNumber(p))
+				return null;
+			nums.push(Std.parseFloat(p));
+		}
+		return nums.length >= 2 ? nums : null;
+	}
+
+	public static function getShiftCount(rawValue:Dynamic):Int {
+		if (rawValue == null || Std.isOfType(rawValue, Float) || Std.isOfType(rawValue, Int))
+			return 1;
+		var s:String = Std.string(rawValue).trim();
+		if (s.length == 0 || isPureNumber(s))
+			return 1;
+		var spaceNums = _splitSpaceNumbers(s);
+		if (spaceNums != null)
+			return spaceNums.length;
+
+		var prevShiftCount = _exprShiftCount;
+		_exprShiftCount = 1;
+		_evalMathExpr(s, 0.0, 0);
+		var count = _exprShiftCount;
+		_exprShiftCount = prevShiftCount;
+		return count;
+	}
+
+	public static function resolveNumeric(rawValue:Dynamic, ?eventBeat:Float, stepIndex:Int = 0):Float {
 		if (rawValue == null)
 			return Math.NaN;
 		if (Std.isOfType(rawValue, Float) || Std.isOfType(rawValue, Int))
@@ -429,27 +463,37 @@ class ModchartUtil {
 		if (isPureNumber(s))
 			return Std.parseFloat(s);
 
+		var step:Int = (stepIndex >= 0) ? stepIndex : 0;
+		var spaceNums = _splitSpaceNumbers(s);
+		if (spaceNums != null) {
+			return spaceNums[((step % spaceNums.length) + spaceNums.length) % spaceNums.length];
+		}
+
 		var beatVal:Float = (eventBeat != null && !Math.isNaN(eventBeat)) ? eventBeat : Modifier.beat;
-		return _evalMathExpr(s, beatVal);
+		return _evalMathExpr(s, beatVal, step);
 	}
 
 	static var _exprSrc:String = "";
 	static var _exprPos:Int = 0;
 	static var _exprLen:Int = 0;
 	static var _exprBeat:Float = 0;
+	static var _exprStep:Int = 0;
+	static var _exprShiftCount:Int = 1;
 	static var _exprError:Bool = false;
 
-	static function _evalMathExpr(expr:String, beatVal:Float):Float {
+	static function _evalMathExpr(expr:String, beatVal:Float, stepVal:Int = 0):Float {
 		var prevSrc = _exprSrc;
 		var prevPos = _exprPos;
 		var prevLen = _exprLen;
 		var prevBeat = _exprBeat;
+		var prevStep = _exprStep;
 		var prevErr = _exprError;
 
 		_exprSrc = expr;
 		_exprPos = 0;
 		_exprLen = expr.length;
 		_exprBeat = beatVal;
+		_exprStep = stepVal;
 		_exprError = false;
 
 		var res = _parseTernary();
@@ -461,6 +505,7 @@ class ModchartUtil {
 		_exprPos = prevPos;
 		_exprLen = prevLen;
 		_exprBeat = prevBeat;
+		_exprStep = prevStep;
 		_exprError = prevErr;
 
 		return res;
@@ -680,6 +725,36 @@ class ModchartUtil {
 			return v;
 		}
 
+		// Bracketed shift/cycle list: [50, -50] or [50, -50, 100, -100]
+		if (c == '['.code) {
+			_exprPos++;
+			var items:Array<Float> = [];
+			_skipSpaces();
+			if (_exprPos < _exprLen && _exprSrc.charCodeAt(_exprPos) != ']'.code) {
+				while (!_exprError) {
+					items.push(_parseTernary());
+					_skipSpaces();
+					if (_exprPos < _exprLen && _exprSrc.charCodeAt(_exprPos) == ','.code) {
+						_exprPos++;
+					} else {
+						break;
+					}
+				}
+			}
+			if (_exprPos < _exprLen && _exprSrc.charCodeAt(_exprPos) == ']'.code) {
+				_exprPos++;
+			} else {
+				_exprError = true;
+				return Math.NaN;
+			}
+			if (items.length == 0)
+				return 0.0;
+			if (items.length > _exprShiftCount)
+				_exprShiftCount = items.length;
+			var idx = ((_exprStep % items.length) + items.length) % items.length;
+			return items[idx];
+		}
+
 		// Numeric literal
 		if ((c >= '0'.code && c <= '9'.code) || c == '.'.code) {
 			var start = _exprPos;
@@ -780,6 +855,11 @@ class ModchartUtil {
 				return FlxG.width;
 			case "height" | "flxg.height":
 				return FlxG.height;
+			case "shift" | "alt" | "alternate":
+				if (_exprShiftCount < 2) _exprShiftCount = 2;
+				return (_exprStep % 2 == 0) ? 1.0 : -1.0;
+			case "i" | "rep" | "repeat" | "index":
+				return _exprStep;
 			case "true":
 				return 1.0;
 			case "false":
@@ -886,6 +966,19 @@ class ModchartUtil {
 				return a <= b ? FlxG.random.int(a, b) : FlxG.random.int(b, a);
 			case "randomsign" | "randsign" | "math.randomsign" | "flxg.random.sign":
 				return FlxG.random.sign(args.length > 0 ? arg(0, 50.0) : 50.0);
+			case "shift" | "alt" | "alternate" | "cycle" | "toggle":
+				if (args.length == 0) {
+					if (_exprShiftCount < 2) _exprShiftCount = 2;
+					return (_exprStep % 2 == 0) ? 1.0 : -1.0;
+				}
+				if (args.length == 1) {
+					if (_exprShiftCount < 2) _exprShiftCount = 2;
+					return (_exprStep % 2 == 0) ? arg(0) : -arg(0);
+				}
+				if (args.length > _exprShiftCount)
+					_exprShiftCount = args.length;
+				var idx = ((_exprStep % args.length) + args.length) % args.length;
+				return arg(idx);
 			case "randombool" | "randbool" | "math.randombool" | "flxg.random.bool":
 				return FlxG.random.bool(args.length > 0 ? arg(0, 50.0) : 50.0) ? 1.0 : 0.0;
 			default:

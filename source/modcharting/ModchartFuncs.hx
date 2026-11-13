@@ -407,7 +407,22 @@ class ModchartFuncs
             }
         }
     }
-    public static function set(beat:Float, argsAsString:String, ?instance:ModchartMusicBeatState = null)
+    static var _modShiftCounters:Map<String, Int> = new Map<String, Int>();
+
+    public static function resetShiftCounters():Void {
+        _modShiftCounters.clear();
+    }
+
+    static function _nextShiftStep(modName:String, explicitStep:Int):Int {
+        if (explicitStep >= 0)
+            return explicitStep;
+        var curVal:Null<Int> = _modShiftCounters.get(modName);
+        var cur:Int = (curVal != null) ? curVal : 0;
+        _modShiftCounters.set(modName, cur + 1);
+        return cur;
+    }
+
+    public static function set(beat:Float, argsAsString:String, ?instance:ModchartMusicBeatState = null, stepIndex:Int = -1)
     {
         if (instance == null)
         {
@@ -419,13 +434,15 @@ class ModchartFuncs
                 }
         }
         var args = ModchartUtil.splitArgs(argsAsString);
+        var capturedStep:Int = stepIndex;
 
         instance.playfieldRenderer.eventManager.addEvent(beat, function(arguments:Array<String>) {
             for (i in 0...Math.floor(arguments.length/2))
             {
                 var name:String = Std.string(arguments[1 + (i*2)]).trim();
                 var rawValue:String = Std.string(arguments[0 + (i*2)]).trim();
-                var value:Float = ModchartUtil.resolveNumeric(rawValue, beat);
+                var useStep:Int = _nextShiftStep(name, capturedStep);
+                var value:Float = ModchartUtil.resolveNumeric(rawValue, beat, useStep);
                 // alias: the engine registers the camera modifier as "cameramodifier"
                 if (name == 'camera' && !instance.playfieldRenderer.modifierTable.modifiers.exists(name))
                     name = 'cameramodifier';
@@ -469,7 +486,7 @@ class ModchartFuncs
             }
         }, args);
     }
-    public static function ease(beat:Float, time:Float, ease:String, argsAsString:String, ?instance:ModchartMusicBeatState = null, ?tag:String = null):Void
+    public static function ease(beat:Float, time:Float, ease:String, argsAsString:String, ?instance:ModchartMusicBeatState = null, ?tag:String = null, stepIndex:Int = -1):Void
     {
         if (instance == null)
         {
@@ -497,7 +514,8 @@ class ModchartFuncs
             {
                 var name:String = Std.string(arguments[1 + (i*2)]).trim();
                 var rawValue:String = Std.string(arguments[0 + (i*2)]).trim();
-                var parsedValue:Float = ModchartUtil.resolveNumeric(rawValue, beat);
+                var useStep:Int = _nextShiftStep(name, stepIndex);
+                var parsedValue:Float = ModchartUtil.resolveNumeric(rawValue, beat, useStep);
                 var value:Float = Math.isNaN(parsedValue) ? 0 : parsedValue;
                 var subModCheck = name.split(':');
                 if (subModCheck.length > 1)

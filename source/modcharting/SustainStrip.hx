@@ -121,25 +121,27 @@ class SustainStrip extends FlxStrip
         var halfScale = safeScale(nextHalfNotePos.z) * nextHalfNotePos.scaleX;
         var nextScale = safeScale(nextNotePos.z) * nextNotePos.scaleX;
 
-        // ReflectedSprite-style natural projection:
+        var frameW:Float = (daNote.frameWidth > 0) ? daNote.frameWidth : 50.0;
+        var thisHalfW:Float = (frameW * thisScale) * 0.5;
+        var halfHalfW:Float = (frameW * halfScale) * 0.5;
+        var nextHalfW:Float = (frameW * nextScale) * 0.5;
+
+        // ReflectedSprite-style natural projection centered on the perspective-projected X axis:
         // UV y = 0 is the flat base cut, UV y = 1 is the rounded cap.
-        // thisNotePos is always the base (anchored at note head / previous piece).
-        // nextNotePos is always the tail (extending along the scroll path).
-        // In Upscroll: thisNotePos is top, nextNotePos is bottom -> base at top, cap at bottom.
-        // In Downscroll: thisNotePos is bottom, nextNotePos is top -> base at bottom, cap at top (reflected).
-        cachedVerts[0] = thisNotePos.x;
+        // thisNotePos.x / nextHalfNotePos.x / nextNotePos.x are the projected center X coordinates.
+        cachedVerts[0] = thisNotePos.x - thisHalfW;
         cachedVerts[1] = thisNotePos.y + yOffset;
-        cachedVerts[2] = thisNotePos.x + (daNote.frameWidth * thisScale);
+        cachedVerts[2] = thisNotePos.x + thisHalfW;
         cachedVerts[3] = thisNotePos.y + yOffset;
 
-        cachedVerts[4] = nextHalfNotePos.x;
+        cachedVerts[4] = nextHalfNotePos.x - halfHalfW;
         cachedVerts[5] = nextHalfNotePos.y + yOffset;
-        cachedVerts[6] = nextHalfNotePos.x + (daNote.frameWidth * halfScale);
+        cachedVerts[6] = nextHalfNotePos.x + halfHalfW;
         cachedVerts[7] = nextHalfNotePos.y + yOffset;
 
-        cachedVerts[8] = nextNotePos.x;
+        cachedVerts[8] = nextNotePos.x - nextHalfW;
         cachedVerts[9] = nextNotePos.y + yOffset;
-        cachedVerts[10] = nextNotePos.x + (daNote.frameWidth * nextScale);
+        cachedVerts[10] = nextNotePos.x + nextHalfW;
         cachedVerts[11] = nextNotePos.y + yOffset;
 
         // Optimized zero-allocation vertex update (no cachedVerts.copy() per frame)

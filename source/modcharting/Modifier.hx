@@ -1188,12 +1188,7 @@ class SustainTrapezoidModifier extends Modifier {
 
 		var targetScale:Float = flixel.math.FlxMath.lerp(startScale, endScale, progress);
 
-		var originalScale:Float = noteData.scaleX;
 		noteData.scaleX *= targetScale;
-
-		var noteW:Float = (daNote.frameWidth > 0 ? daNote.frameWidth : 160) * originalScale;
-		var widthDiff:Float = noteW * (1.0 - targetScale);
-		noteData.x += widthDiff * 0.5;
 	}
 }
 
