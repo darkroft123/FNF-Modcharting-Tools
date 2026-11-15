@@ -64,11 +64,12 @@ class FlxSprite3D extends FlxSkewedSprite {
 
 		if (angle3D.x != 0 || angle3D.y != 0 || angle3D.z != 0) {
 			rotateXYZ(angle3D);
-			// move back after doing rotations
-			xr = -(_matrix.a * origin.x + _matrix.c * origin.y) + origin.x;
-			yr = -(_matrix.b * origin.x + _matrix.d * origin.y) + origin.y;
-			_matrix.translate(xr, yr);
 		}
+
+		// move back after doing rotations
+		xr = -(_matrix.a * origin.x + _matrix.c * origin.y) + origin.x;
+		yr = -(_matrix.b * origin.x + _matrix.d * origin.y) + origin.y;
+		_matrix.translate(xr, yr);
 
 		getScreenPosition(_point, camera);
 		_point -= offset;
