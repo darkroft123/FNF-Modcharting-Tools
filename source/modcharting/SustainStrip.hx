@@ -27,6 +27,21 @@ class SustainStrip extends FlxStrip
         //makes 4 triangles
     ];
 
+    public static var frameCache:Map<String, flixel.graphics.FlxGraphic> = new Map();
+
+    public static function clearCache():Void {
+        for (key in frameCache.keys()) {
+            var grp = frameCache.get(key);
+            if (grp != null) {
+                try {
+                    flixel.FlxG.bitmap.remove(grp);
+                    grp.destroy();
+                } catch (e:Dynamic) {}
+            }
+        }
+        frameCache.clear();
+    }
+
     public var daNote:Note;
     var cachedVerts:Array<Float> = [];
     public var loadedValidGraphic:Bool = false;
@@ -51,6 +66,25 @@ class SustainStrip extends FlxStrip
         if (!force && !frameChanged && loadedValidGraphic && graphic != null && graphic.bitmap != null && graphic.bitmap.width > 1 && graphic.bitmap.height > 1)
             return;
 
+        var frameKey:String = "";
+        if (targetFrame != null) {
+            var parentKey:String = (targetFrame.parent != null && targetFrame.parent.key != null) ? targetFrame.parent.key : "unk";
+            var fName:String = (targetFrame.name != null) ? targetFrame.name : Std.string(targetFrame.frame);
+            frameKey = parentKey + "::" + fName;
+        }
+
+        if (frameKey != "" && frameCache.exists(frameKey)) {
+            var cached = frameCache.get(frameKey);
+            if (cached != null && cached.bitmap != null && cached.bitmap.width > 1 && cached.bitmap.height > 1) {
+                loadGraphic(cached);
+                shader = daNote.shader;
+                antialiasing = daNote.antialiasing;
+                loadedValidGraphic = true;
+                loadedFrame = targetFrame;
+                return;
+            }
+        }
+
         try {
             // Keep source frame clean and upright (unflipped) so the GPU mesh handles
             // vertical reflection (reflected sprite) deterministically in both PlayState and Editor.
@@ -66,7 +100,13 @@ class SustainStrip extends FlxStrip
             daNote.flipY = wasFlipped;
 
             if (pixels != null && pixels.width > 1 && pixels.height > 1) {
-                loadGraphic(pixels);
+                var uniqueKey:String = (frameKey != "") ? ("sustain_strip::" + frameKey) : null;
+                var grp:flixel.graphics.FlxGraphic = flixel.FlxG.bitmap.add(pixels, false, uniqueKey);
+                grp.persist = true;
+                grp.destroyOnNoUse = false;
+                if (frameKey != "")
+                    frameCache.set(frameKey, grp);
+                loadGraphic(grp);
                 shader = daNote.shader;
                 antialiasing = daNote.antialiasing;
                 loadedValidGraphic = true;

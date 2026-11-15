@@ -242,6 +242,8 @@ class PlayfieldRenderer extends FlxSprite // extending flxsprite just so i can e
 			}
 			for (i in 0...notes.members.length) {
 				var daNote = notes.members[i];
+				if (daNote == null || !daNote.alive || !daNote.exists)
+					continue;
 				var songSpeed = daNote.speed;
 
 				var lane = (daNote.mustPress ? daNote.noteData + NoteMovement.keyCount : daNote.noteData);
