@@ -84,6 +84,7 @@ class NoteMovement
         for (i in 0...game.strumLineNotes.members.length)
         {
             var strum = game.strumLineNotes.members[i];
+            if (strum == null) continue;
             defaultSkewX.push(strum.skew.x);
             defaultSkewY.push(strum.skew.y);
             defaultStrumX.push(strum.x);
@@ -107,17 +108,24 @@ class NoteMovement
     }
     public static function setNotePath(daNote:Note, lane:Int, scrollSpeed:Float, curPos:Float, noteDist:Float, incomingAngleX:Float, incomingAngleY:Float)
     {
-        daNote.x = defaultStrumX[lane];
-        daNote.y = defaultStrumY[lane];
+        if (lane >= 0 && lane < defaultStrumX.length)
+        {
+            daNote.x = defaultStrumX[lane];
+            daNote.y = defaultStrumY[lane];
+            if (lane < defaultSkewX.length) daNote.skew.x = defaultSkewX[lane];
+            if (lane < defaultSkewY.length) daNote.skew.y = defaultSkewY[lane];
+        }
+        else
+        {
+            daNote.x = 0;
+            daNote.y = 0;
+        }
         daNote.z = 0;
 
         var pos = ModchartUtil.getCartesianCoords3D(incomingAngleX,incomingAngleY, curPos*noteDist);
         daNote.y += pos.y;
         daNote.x += pos.x;
         daNote.z += pos.z;
-
-        daNote.skew.x = defaultSkewX[lane];
-        daNote.skew.y = defaultSkewY[lane];
     }
 
     public static function getLaneDiffFromCenter(lane:Int)

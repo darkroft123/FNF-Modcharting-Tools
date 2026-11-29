@@ -1106,6 +1106,32 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 		#end
 		#end
 
+		if (dirtyUpdateNotes) {
+			clearNotesAfter(Conductor.songPosition + 2000); // so scrolling back doesnt lag shit
+			var n = notes.length - 1;
+			while (n >= 0) {
+				var daNote = notes.members[n];
+				if (daNote != null) {
+					daNote.wasGoodHit = false;
+					notes.remove(daNote, true);
+				}
+				--n;
+			}
+			unspawnNotes = loadedNotes.copy();
+			for (daNote in unspawnNotes) {
+				if (daNote != null) {
+					daNote.wasGoodHit = false;
+					daNote.active = true;
+					daNote.visible = true;
+				}
+			}
+			clearNotesBefore(Conductor.songPosition);
+			dirtyUpdateNotes = false;
+			#if LEATHER
+			previewSung.clear();
+			#end
+		}
+
 		if (unspawnNotes[0] != null) {
 			var time:Float = 2000;
 			if (PlayState.SONG.speed < 1)
@@ -1139,26 +1165,50 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 				#if (PSYCHVERSION >= "0.7")
 				var spr:StrumNoteType = null;
 				if (!daNote.mustPress) {
-					spr = opponentStrums.members[daNote.noteData];
+					if (opponentStrums != null && daNote.noteData >= 0 && daNote.noteData < opponentStrums.members.length)
+						spr = opponentStrums.members[daNote.noteData];
 				} else {
-					spr = playerStrums.members[daNote.noteData];
+					if (playerStrums != null && daNote.noteData >= 0 && daNote.noteData < playerStrums.members.length)
+						spr = playerStrums.members[daNote.noteData];
 				}
-				spr.playAnim("confirm", true);
-				spr.resetAnim = Conductor.stepCrochet * 1.25 / 1000 / playbackSpeed;
+				if (spr != null) {
+					spr.playAnim("confirm", true);
+					spr.resetAnim = Conductor.stepCrochet * 1.25 / 1000 / playbackSpeed;
+				}
 				#else
-				var strum = strumLineNotes.members[daNote.noteData + (daNote.mustPress ? NoteMovement.keyCount : 0)];
-				strum.playAnim("confirm", true);
-				strum.resetAnim = 0.15;
-				if (daNote.isSustainNote && !daNote.animation.curAnim.name.endsWith('end')) {
-					strum.resetAnim = 0.3;
+				var strum:StrumNoteType = null;
+				var targetGroup = daNote.mustPress ? playerStrums : opponentStrums;
+				if (targetGroup != null && daNote.noteData >= 0 && daNote.noteData < targetGroup.members.length)
+					strum = targetGroup.members[daNote.noteData];
+				else if (strumLineNotes != null) {
+					var idx = daNote.noteData + (daNote.mustPress ? NoteMovement.keyCount : 0);
+					if (idx >= 0 && idx < strumLineNotes.members.length)
+						strum = strumLineNotes.members[idx];
+				}
+				if (strum != null) {
+					strum.playAnim("confirm", true);
+					strum.resetAnim = 0.15;
+					if (daNote.isSustainNote && !daNote.animation.curAnim.name.endsWith('end')) {
+						strum.resetAnim = 0.3;
+					}
 				}
 				#end
 				#else
-				var strum = strumLineNotes.members[daNote.noteData + (daNote.mustPress ? NoteMovement.keyCount : 0)];
-				strum.playAnim("confirm", true);
-				strum.resetAnim = 0.15;
-				if (daNote.isSustainNote && !daNote.animation.curAnim.name.endsWith('end')) {
-					strum.resetAnim = 0.3;
+				var strum:StrumNoteType = null;
+				var targetGroup = daNote.mustPress ? playerStrums : opponentStrums;
+				if (targetGroup != null && daNote.noteData >= 0 && daNote.noteData < targetGroup.members.length)
+					strum = targetGroup.members[daNote.noteData];
+				else if (strumLineNotes != null) {
+					var idx = daNote.noteData + (daNote.mustPress ? NoteMovement.keyCount : 0);
+					if (idx >= 0 && idx < strumLineNotes.members.length)
+						strum = strumLineNotes.members[idx];
+				}
+				if (strum != null) {
+					strum.playAnim("confirm", true);
+					strum.resetAnim = 0.15;
+					if (daNote.isSustainNote && !daNote.animation.curAnim.name.endsWith('end')) {
+						strum.resetAnim = 0.3;
+					}
 				}
 				#end
 				if (!daNote.isSustainNote) {
@@ -1216,31 +1266,6 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 			}
 		}
 
-		if (dirtyUpdateNotes) {
-			clearNotesAfter(Conductor.songPosition + 2000); // so scrolling back doesnt lag shit
-			var n = notes.length - 1;
-			while (n >= 0) {
-				var daNote = notes.members[n];
-				if (daNote != null) {
-					daNote.wasGoodHit = false;
-					notes.remove(daNote, true);
-				}
-				--n;
-			}
-			unspawnNotes = loadedNotes.copy();
-			for (daNote in unspawnNotes) {
-				if (daNote != null) {
-					daNote.wasGoodHit = false;
-					daNote.active = true;
-					daNote.visible = true;
-				}
-			}
-			clearNotesBefore(Conductor.songPosition);
-			dirtyUpdateNotes = false;
-			#if LEATHER
-			previewSung.clear();
-			#end
-		}
 		if (dirtyUpdateModifiers) {
 			playfieldRenderer.modifierTable.clear();
 			playfieldRenderer.modchart.loadModifiers();
