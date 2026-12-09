@@ -521,20 +521,17 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 		FlxG.cameras.add(camNotes, false);
 
 		#if LEATHER
+		FlxG.cameras.add(camGamePreview, false);
 		if (camStagePreview == null) {
 			camStagePreview = new FlxCamera();
 			camStagePreview.bgColor = 0xFF181818;
 			camStagePreview.visible = false;
-			FlxG.cameras.insert(camGamePreview, 0, false);
-			FlxG.cameras.insert(camStagePreview, 1, false);
+			FlxG.cameras.insert(camStagePreview, 0, false);
 			FlxG.camera = camGame;
-			if (FlxG.game != null && camGamePreview.flashSprite != null && camStagePreview.flashSprite != null && camGame.flashSprite != null) {
+			if (FlxG.game != null && camStagePreview.flashSprite != null && camGame.flashSprite != null) {
 				var gameIdx:Int = FlxG.game.getChildIndex(camGame.flashSprite);
-				FlxG.game.addChildAt(camGamePreview.flashSprite, gameIdx > 0 ? (gameIdx - 1) : 0);
-				FlxG.game.addChildAt(camStagePreview.flashSprite, gameIdx > 0 ? gameIdx : 1);
+				FlxG.game.addChildAt(camStagePreview.flashSprite, gameIdx > 0 ? (gameIdx - 1) : 0);
 			}
-		} else {
-			FlxG.cameras.insert(camGamePreview, 0, false);
 		}
 		#else
 		FlxG.cameras.add(camGamePreview, false);
@@ -2977,7 +2974,7 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 		if (notes == null) return;
 		var singAnims:Array<String> = ["singLEFT", "singDOWN", "singUP", "singRIGHT"];
 		for (note in notes.members) {
-			if (note == null) continue;
+			if (note == null || !note.alive || !note.exists) continue;
 			if (note.isSustainNote) {
 				if (Conductor.songPosition >= note.strumTime) {
 					var anim:String = singAnims[note.noteData % singAnims.length];
@@ -3033,7 +3030,7 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 		char.holdTimer = 0;
 
 		if (char.isCharacterGroup && char.otherCharacters != null) {
-			var chars:Array<Int> = note != null ? note.characters : [];
+			var chars:Array<Int> = (note != null && note.characters != null) ? note.characters : [];
 			var charID:Int = note != null ? note.character : char.mainCharacterID;
 			var targets:Array<Int> = (chars.length <= 1) ? [charID] : chars;
 			for (i in targets) {

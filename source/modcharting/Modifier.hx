@@ -65,6 +65,7 @@ class Modifier {
 	public var currentValue:Float = 0;
 	public var autoReturn:Bool = false;
 	public var subValues:Map<String, ModifierSubValue> = new Map<String, ModifierSubValue>();
+	private var _subValCache:Array<ModifierSubValue> = null;
 	public var tag:String = '';
 	public var type:ModifierType = ALL;
 	public var playfield:Int = -1;
@@ -224,6 +225,7 @@ class Modifier {
 
 	public function createSubMod(name:String, startVal:Float) {
 		subValues.set(name, new ModifierSubValue(startVal));
+		_subValCache = null;
 	}
 
 	public function getSub(key:String, ?altKey:String, def:Float = 0.0):Float {
@@ -233,7 +235,11 @@ class Modifier {
 	}
 
 	public function hasActiveSubValues():Bool {
-		for (sub in subValues) {
+		if (_subValCache == null) {
+			_subValCache = [for (sub in subValues) sub];
+		}
+		for (i in 0..._subValCache.length) {
+			var sub = _subValCache[i];
 			if (sub.value != sub.baseValue)
 				return true;
 		}
@@ -2420,13 +2426,19 @@ class WiggleZModifier extends WiggleXModifier {
 class ArrowPath extends Modifier {
 	public var _path:List<TimeVector> = null;
 	public var _pathDistance:Float = 0;
+	private var _hasCustomPath:Null<Bool> = null;
 
 	override public function noteMath(noteData:NotePositionData, lane:Int, curPos:Float, pf:Int) {
-		#if PSYCH
-		if (Paths.fileExists("data/" + Paths.formatToSongPath(PlayState.SONG.song) + "/customMods/path.txt", TEXT))
-		#elseif LEATHER
-		if (openfl.utils.Assets.exists(Paths.txt(PlayState.SONG.song.toLowerCase() + "/customMods/path")))
-		#end
+		if (_hasCustomPath == null) {
+			#if PSYCH
+			_hasCustomPath = Paths.fileExists("data/" + Paths.formatToSongPath(PlayState.SONG.song) + "/customMods/path.txt", TEXT);
+			#elseif LEATHER
+			_hasCustomPath = openfl.utils.Assets.exists(Paths.txt(PlayState.SONG.song.toLowerCase() + "/customMods/path"));
+			#else
+			_hasCustomPath = false;
+			#end
+		}
+		if (_hasCustomPath)
 		{
 			var newPosition = executePath(0, curPos, lane, lane < 4 ? 0 : 1, new Vector4(noteData.x, noteData.y, noteData.z, 0));
 			noteData.x = newPosition.x;
@@ -3460,15 +3472,11 @@ class CameraModifier extends Modifier {
         #end
 
         var parent = findParent(state, actualTarget);
-        if (parent == null) {
-            trace('[CameraModifier] placeRendererBehind FAILED: parent group for target not found');
+        if (parent == null)
             return;
-        }
         var targetIndex:Int = (cast parent.members:Array<Dynamic>).indexOf(actualTarget);
-        if (targetIndex < 0) {
-            trace('[CameraModifier] placeRendererBehind FAILED: targetIndex < 0');
+        if (targetIndex < 0)
             return;
-        }
 
         var r:FlxObject = renderer;
         var rendererParent = findParent(state, r);
@@ -3480,14 +3488,12 @@ class CameraModifier extends Modifier {
             rendererParent.remove(r);
         parent.insert(targetIndex, r);
         lastAppliedLayer = layoutKey;
-        trace('[CameraModifier] placeRendererBehind SUCCESS: placed renderer behind targetIndex=${targetIndex} of parent');
     }
 
     function restoreRenderer() {
         if (renderer == null || renderer.inEditor) return;
         var state = PlayState.instance;
         if (state == null) return;
-        trace('[CameraModifier] restoreRenderer called: moving renderer back to state');
 
         var r:FlxObject = renderer;
         var parent = findParent(state, r);
