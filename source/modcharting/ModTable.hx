@@ -57,6 +57,7 @@ class ModTable
     public function clear() : Void
     {
         modifiers.clear();
+        table = [];
 
         loadDefaultModifiers();
         syncMods();

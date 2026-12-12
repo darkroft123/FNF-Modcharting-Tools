@@ -162,9 +162,10 @@ class SustainStrip extends FlxStrip
         var nextScale = safeScale(nextNotePos.z) * nextNotePos.scaleX;
 
         var frameW:Float = (daNote.frameWidth > 0) ? daNote.frameWidth : 50.0;
-        var thisHalfW:Float = (frameW * thisScale) * 0.5;
-        var halfHalfW:Float = (frameW * halfScale) * 0.5;
-        var nextHalfW:Float = (frameW * nextScale) * 0.5;
+        var degToRad:Float = Math.PI / 180.0;
+        var thisHalfW:Float = (frameW * thisScale) * 0.5 * Math.cos(noteData.angleY * degToRad);
+        var halfHalfW:Float = (frameW * halfScale) * 0.5 * Math.cos(nextHalfNotePos.angleY * degToRad);
+        var nextHalfW:Float = (frameW * nextScale) * 0.5 * Math.cos(nextNotePos.angleY * degToRad);
 
         // ReflectedSprite-style natural projection centered on the perspective-projected X axis:
         // UV y = 0 is the flat base cut, UV y = 1 is the rounded cap.

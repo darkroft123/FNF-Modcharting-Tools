@@ -82,6 +82,7 @@ using utilities.BackgroundUtil;
 class ModchartEditorEvent extends FlxSprite {
 	#if (PSYCH || LEATHER)
 	public var data:Array<Dynamic>;
+	public var overrideBeatTime:Null<Float> = null;
 
 	public function new(data:Array<Dynamic>) {
 		this.data = data;
@@ -93,6 +94,8 @@ class ModchartEditorEvent extends FlxSprite {
 	}
 
 	public inline function getBeatTime():Float {
+		if (overrideBeatTime != null)
+			return overrideBeatTime;
 		var t:Dynamic = data[ModchartFile.EVENT_DATA][ModchartFile.EVENT_TIME];
 		if (Std.isOfType(t, String)) {
 			var tStr:String = t;
@@ -207,14 +210,14 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 		ConfusionModifier,
 		AngleXModifier,
 		AngleYModifier,
+		NoteRotXModifier,
+		NoteRotYModifier,
 		PlayfieldRotModifier,
 		ExpandModifier,
 		CenteredModifier,
 		RandomVanishModifier,
 		RandomSpeedModifier,
 		LaneStepZModifier,
-		FOVModifier,
-		VanishPointModifier,
 		CameraModifier,
 		MiniModifier,
 		ScaleModifier,
@@ -419,6 +422,7 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 	public var playerStrums:FlxTypedGroup<StrumNoteType>;
 	public var unspawnNotes:Array<Note> = [];
 	public var loadedNotes:Array<Note> = []; // stored notes from the chart that unspawnNotes can copy from
+	public var unspawnIndex:Int = 0;
 	public var vocals:SoundGroup;
 	#if (PSYCH && PSYCHVERSION >= "0.7.3")
 	public var opponentVocals:FlxSound;
@@ -431,7 +435,19 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 
 	public var beatTexts:Array<FlxText> = [];
 
+	public var repeatEventSprites:FlxTypedGroup<ModchartEditorEvent>;
 	public var eventSprites:FlxTypedGroup<ModchartEditorEvent>;
+	var repeatEventColorEntries:Array<{data:Array<Dynamic>, color:Int}> = [];
+	static final REPEAT_COLOR_PALETTE:Array<Int> = [
+		0xFFFFE600, // Yellow (1st repeat event)
+		0xFF00E5FF, // Cyan
+		0xFFFF44CC, // Magenta
+		0xFF66FF66, // Lime
+		0xFFFF9922, // Orange
+		0xFFBB77FF, // Violet
+		0xFFFF5566, // Coral
+		0xFF00FFAA  // Mint
+	];
 
 	public static var gridSize:Int = 64;
 
@@ -710,6 +726,9 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 			beatTexts.push(beatText);
 		}
 
+		repeatEventSprites = new FlxTypedGroup<ModchartEditorEvent>();
+		add(repeatEventSprites);
+
 		eventSprites = new FlxTypedGroup<ModchartEditorEvent>();
 		add(eventSprites);
 
@@ -969,6 +988,10 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 					selectedEventBox.x = pos;
 				}
 		}
+		for (i in 0...repeatEventSprites.members.length) {
+			var ghost = repeatEventSprites.members[i];
+			ghost.x = grid.x + (ghost.getBeatTime() * gridSize * 4) + (gridSize * 4);
+		}
 		selectedEventBox.visible = eventIsSelected;
 
 		var blockInput = false;
@@ -1114,38 +1137,48 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 		#end
 
 		if (dirtyUpdateNotes) {
-			clearNotesAfter(Conductor.songPosition + 2000); // so scrolling back doesnt lag shit
 			var n = notes.length - 1;
 			while (n >= 0) {
 				var daNote = notes.members[n];
 				if (daNote != null) {
 					daNote.wasGoodHit = false;
+					daNote.active = false;
+					daNote.visible = false;
 					notes.remove(daNote, true);
 				}
 				--n;
 			}
-			unspawnNotes = loadedNotes.copy();
-			for (daNote in unspawnNotes) {
-				if (daNote != null) {
-					daNote.wasGoodHit = false;
-					daNote.active = true;
-					daNote.visible = true;
-				}
+			var lo:Int = 0;
+			var hi:Int = loadedNotes.length;
+			var minTime:Float = Conductor.songPosition - 350;
+			while (lo < hi) {
+				var mid:Int = (lo + hi) >> 1;
+				if (loadedNotes[mid] != null && loadedNotes[mid].strumTime < minTime)
+					lo = mid + 1;
+				else
+					hi = mid;
 			}
-			clearNotesBefore(Conductor.songPosition);
+			unspawnIndex = lo;
 			dirtyUpdateNotes = false;
 			#if LEATHER
 			previewSung.clear();
 			#end
 		}
 
-		if (unspawnNotes[0] != null) {
+		if (unspawnIndex < loadedNotes.length) {
 			var time:Float = 2000;
 			if (PlayState.SONG.speed < 1)
 				time /= PlayState.SONG.speed;
 
-			while (unspawnNotes.length > 0 && unspawnNotes[0].strumTime - Conductor.songPosition < time) {
-				var dunceNote:Note = unspawnNotes.shift();
+			while (unspawnIndex < loadedNotes.length) {
+				var dunceNote:Note = loadedNotes[unspawnIndex];
+				if (dunceNote == null) {
+					unspawnIndex++;
+					continue;
+				}
+				if (dunceNote.strumTime - Conductor.songPosition >= time)
+					break;
+				unspawnIndex++;
 				dunceNote.active = true;
 				dunceNote.visible = true;
 				dunceNote.wasGoodHit = false;
@@ -1166,7 +1199,8 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 		#end
 
 		notes.forEachAlive(function(daNote:Note) {
-			if (Conductor.songPosition >= daNote.strumTime) {
+			var canAutoHit:Bool = #if LEATHER daNote.shouldHit #else !daNote.ignoreNote #end;
+			if (canAutoHit && Conductor.songPosition >= daNote.strumTime) {
 				daNote.wasGoodHit = true;
 				#if PSYCH
 				#if (PSYCHVERSION >= "0.7")
@@ -1274,13 +1308,16 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 		}
 
 		if (dirtyUpdateModifiers) {
+			playfieldRenderer.tweenManager.clear();
+			playfieldRenderer.eventManager.clearEvents();
 			playfieldRenderer.modifierTable.clear();
 			playfieldRenderer.modchart.loadModifiers();
+			playfieldRenderer.modifierTable.reconstructTable();
 			dirtyUpdateEvents = true;
 			dirtyUpdateModifiers = false;
 		}
 		if (dirtyUpdateEvents) {
-			playfieldRenderer.tweenManager.completeAll();
+			playfieldRenderer.tweenManager.clear();
 			playfieldRenderer.eventManager.clearEvents();
 			playfieldRenderer.modifierTable.resetMods();
 			playfieldRenderer.modchart.loadEvents();
@@ -1438,29 +1475,58 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 		return event;
 	}
 
+	function getRepeatEventColor(evData:Array<Dynamic>):Int {
+		if (evData == null || evData[EVENT_REPEAT] == null || !evData[EVENT_REPEAT][EVENT_REPEATBOOL])
+			return FlxColor.WHITE;
+
+		for (entry in repeatEventColorEntries) {
+			if (entry.data == evData)
+				return entry.color;
+		}
+
+		var idx:Int = repeatEventColorEntries.length;
+		var col:Int = (idx < REPEAT_COLOR_PALETTE.length)
+			? REPEAT_COLOR_PALETTE[idx]
+			: FlxColor.fromHSB(FlxG.random.float(0, 360), 0.85, 1.0);
+		repeatEventColorEntries.push({data: evData, color: col});
+		return col;
+	}
+
 	function updateEventSprites() {
-		// var i = eventSprites.length - 1;
-		// while (i >= 0) {
-		//     var daEvent:ModchartEditorEvent = eventSprites.members[i];
-		//     var beat:Float = playfieldRenderer.modchart.data.events[i][1][0];
-		//     if(curBeat < beat-4 && curBeat > beat+16)
-		//     {
-		//         daEvent.active = false;
-		//         daEvent.visible = false;
-		//         daEvent.alpha = 0;
-		//         eventSprites.remove(daEvent, true);
-		//         trace(daEvent.getBeatTime());
-		//         trace("removed event sprite "+ daEvent.getBeatTime());
-		//     }
-		//     --i;
-		// }
 		eventSprites.clear();
+		repeatEventSprites.clear();
+
 		for (i in 0...playfieldRenderer.modchart.data.events.length) {
-			var beat:Float = playfieldRenderer.modchart.data.events[i][1][0];
+			var evData = playfieldRenderer.modchart.data.events[i];
+			var beat:Float = evData[1][0];
+			var evColor:Int = getRepeatEventColor(evData);
+
 			if (curBeat > beat - 5 && curBeat < beat + 5) {
-				var daEvent:ModchartEditorEvent = new ModchartEditorEvent(playfieldRenderer.modchart.data.events[i]);
+				var daEvent:ModchartEditorEvent = new ModchartEditorEvent(evData);
+				daEvent.color = evColor;
 				eventSprites.add(daEvent);
-				// trace("added event sprite "+beat);
+			}
+		}
+
+		if (highlightedEvent != null
+			&& highlightedEvent[EVENT_REPEAT] != null
+			&& highlightedEvent[EVENT_REPEAT][EVENT_REPEATBOOL] == true) {
+			var baseBeat:Float = highlightedEvent[1][0];
+			var repCount:Int = Std.int(highlightedEvent[EVENT_REPEAT][EVENT_REPEATCOUNT]);
+			var repGap:Float = highlightedEvent[EVENT_REPEAT][EVENT_REPEATBEATGAP];
+			var repColor:Int = getRepeatEventColor(highlightedEvent);
+
+			if (repCount > 0 && repGap > 0) {
+				for (j in 1...(repCount + 1)) {
+					var repBeat:Float = baseBeat + (j * repGap);
+					if (curBeat > repBeat - 5 && curBeat < repBeat + 5) {
+						var ghost:ModchartEditorEvent = new ModchartEditorEvent(highlightedEvent);
+						ghost.overrideBeatTime = repBeat;
+						ghost.alpha = 0.4;
+						ghost.color = repColor;
+						repeatEventSprites.add(ghost);
+					}
+				}
 			}
 		}
 	}
@@ -1490,34 +1556,24 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 	}
 
 	public function clearNotesBefore(time:Float) {
-		var i:Int = unspawnNotes.length - 1;
-		while (i >= 0) {
-			var daNote:Note = unspawnNotes[i];
-			if (daNote.strumTime + 350 < time) {
-				daNote.active = false;
-				daNote.visible = false;
-				// daNote.ignoreNote = true;
-
-				// daNote.kill();
-				unspawnNotes.remove(daNote);
-				// daNote.destroy();
-			} else {
-				daNote.wasGoodHit = false;
-			}
-			--i;
+		var lo:Int = unspawnIndex;
+		var hi:Int = loadedNotes.length;
+		while (lo < hi) {
+			var mid:Int = (lo + hi) >> 1;
+			if (loadedNotes[mid] != null && loadedNotes[mid].strumTime + 350 < time)
+				lo = mid + 1;
+			else
+				hi = mid;
 		}
+		unspawnIndex = lo;
 
-		i = notes.length - 1;
+		var i:Int = notes.length - 1;
 		while (i >= 0) {
 			var daNote:Note = notes.members[i];
 			if (daNote.strumTime + 350 < time) {
 				daNote.active = false;
 				daNote.visible = false;
-				// daNote.ignoreNote = true;
-
-				// daNote.kill();
 				notes.remove(daNote, true);
-				// daNote.destroy();
 			} else {
 				daNote.wasGoodHit = false;
 			}
@@ -2138,14 +2194,14 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 			'ConfusionModifier' => "Rotates notes around the Z axis",
 			'AngleXModifier' => "Rotates notes and strums around the X axis (subValue: roll)",
 			'AngleYModifier' => "Rotates notes and strums around the Y axis (subValue: twirl)",
+			'NoteRotXModifier' => "Rotates the strum group and its notes in 3D around the strumset's own X axis",
+			'NoteRotYModifier' => "Rotates the strum group and its notes in 3D around the strumset's own Y axis",
 			'PlayfieldRotModifier' => "Rotates the entire 3D playfield around screen center (subValues: x, y, z)",
-			'ExpandModifier' => "OpenITG Expand: pulses scroll speed with cosine over time (subValue: speed)",
-			'CenteredModifier' => "OpenITG Centered: moves receptors toward vertical screen center",
-			'RandomVanishModifier' => "OpenITG RandomVanish: fades notes out around center line (subValue: offset)",
-			'RandomSpeedModifier' => "OpenITG RandomSpeed: deterministic per-note speed multiplier",
+			'ExpandModifier' => "Pulses scroll speed with cosine over time (subValue: speed)",
+			'CenteredModifier' => "Moves receptors and notes toward vertical screen center",
+			'RandomVanishModifier' => "Fades notes out around center line (subValue: offset)",
+			'RandomSpeedModifier' => "Deterministic per-note speed multiplier",
 			'LaneStepZModifier' => "Spaces each column in Z depth using NoteMovement.keyCount (respects lane system)",
-			'FOVModifier' => "Adjusts 3D perspective FOV dynamically (base 90 + value)",
-			'VanishPointModifier' => "Moves 3D perspective vanishing point (subValues: x, y)",
 			'DizzyModifier' => "Changes notes angle making a visual on them",
 			'ScaleModifier' => "Modifier used to make notes and targets bigger or smaller",
 			'ScaleXModifier' => "Modifier used to make notes and targets bigger or smaller (Only in X)",
@@ -2658,6 +2714,7 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 	public function onSelectEvent(fromStackedEventStepper = false) {
 		// update texts and stuff
 		updateSelectedEventDataStepper();
+		updateEventSprites();
 		try{
 			eventTimeStepper.value = highlightedEvent[EVENT_DATA][EVENT_TIME];
 		}
@@ -2994,7 +3051,7 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 		if (notes == null) return;
 		var singAnims:Array<String> = ["singLEFT", "singDOWN", "singUP", "singRIGHT"];
 		for (note in notes.members) {
-			if (note == null || !note.alive || !note.exists) continue;
+			if (note == null || !note.alive || !note.exists || !note.shouldHit) continue;
 			if (note.isSustainNote) {
 				if (Conductor.songPosition >= note.strumTime) {
 					var anim:String = singAnims[note.noteData % singAnims.length];

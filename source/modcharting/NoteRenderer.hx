@@ -70,8 +70,9 @@ class NoteRenderer {
 		if (noteData.alpha <= 0)
 			return;
 
-		var changeX:Bool = noteData.z != 0;
 		var strumNote = renderer.strumGroup.members[noteData.index];
+		var usePersp3D:Bool = (noteData.angleX != 0 || noteData.angleY != 0);
+		var changeX:Bool = noteData.z != 0;
 		var thisNotePos:Vector3D;
 
 		if (changeX) {
@@ -124,7 +125,11 @@ class NoteRenderer {
 
 		var savedShader = strumNote.shader;
 		if (noteData.hasColorFill) strumNote.shader = null;
-		strumNote.draw();
+		if (usePersp3D) {
+			Perspective3DRenderer.draw(strumNote, noteData);
+		} else {
+			strumNote.draw();
+		}
 		strumNote.shader = savedShader;
 
 		strumNote.frame = oldFrame;
@@ -151,6 +156,8 @@ class NoteRenderer {
 			: noteData.scaleX;
 		var noteW:Float = (daNote.frameWidth > 0 ? daNote.frameWidth : 160) * baseScaleX;
 		var noteOffsetX:Float = (Std.isOfType(daNote, Note)) ? ModchartUtil.getNoteOffsetX(cast daNote, renderer.instance) : 0;
+
+		var usePersp3D:Bool = (noteData.angleX != 0 || noteData.angleY != 0);
 
 		if (changeX) {
 			_vec3b.setTo(
@@ -196,7 +203,11 @@ class NoteRenderer {
 
 		var savedNoteShader = daNote.shader;
 		if (noteData.hasColorFill) daNote.shader = null;
-		daNote.draw();
+		if (usePersp3D) {
+			Perspective3DRenderer.draw(daNote, noteData);
+		} else {
+			daNote.draw();
+		}
 		daNote.shader = savedNoteShader;
 
 		daNote.x = oldX;
