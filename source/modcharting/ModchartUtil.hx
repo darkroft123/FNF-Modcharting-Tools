@@ -160,6 +160,8 @@ class ModchartUtil {
 	public static var zNear:Float = 0;
 	public static var zFar:Float = 100;
 	public static var defaultFOV:Float = 90;
+	public static var vanishX:Float = 0;
+	public static var vanishY:Float = 0;
 
 	static var _cachedVec3D:Vector3D = new Vector3D();
 	static var _cachedPerspVec3D:Vector3D = new Vector3D();
@@ -207,8 +209,8 @@ class ModchartUtil {
 
 		// xOffsetToCenter += (offsetX / (1/-zPerspectiveOffset));
 		// yOffsetToCenter += (offsetY / (1/-zPerspectiveOffset));
-		xOffsetToCenter += (offsetX * -zPerspectiveOffset);
-		yOffsetToCenter += (offsetY * -zPerspectiveOffset);
+		xOffsetToCenter += ((offsetX + vanishX) * -zPerspectiveOffset);
+		yOffsetToCenter += ((offsetY + vanishY) * -zPerspectiveOffset);
 
 		var xPerspective = xOffsetToCenter * (1 / tanHalfFOV);
 		var yPerspective = yOffsetToCenter * tanHalfFOV;

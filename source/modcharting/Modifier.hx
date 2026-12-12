@@ -741,6 +741,211 @@ class ConfusionModifier extends Modifier {
 	}
 }
 
+class AngleXModifier extends Modifier {
+	override function setupSubValues() {
+		subValues.set('roll', new ModifierSubValue(0.0));
+	}
+
+	override function noteMath(noteData:NotePositionData, lane:Int, curPos:Float, pf:Int) {
+		var roll:Float = subValues.get('roll').value * (-curPos * 0.5);
+		noteData.angleX += currentValue + roll;
+	}
+
+	override function strumMath(noteData:NotePositionData, lane:Int, pf:Int) {
+		noteData.angleX += currentValue;
+	}
+}
+
+class AngleYModifier extends Modifier {
+	override function setupSubValues() {
+		subValues.set('twirl', new ModifierSubValue(0.0));
+	}
+
+	override function noteMath(noteData:NotePositionData, lane:Int, curPos:Float, pf:Int) {
+		var twirl:Float = subValues.get('twirl').value * (-curPos * 0.5);
+		noteData.angleY += currentValue + twirl;
+	}
+
+	override function strumMath(noteData:NotePositionData, lane:Int, pf:Int) {
+		noteData.angleY += currentValue;
+	}
+}
+
+class PlayfieldRotModifier extends Modifier {
+	override function setupSubValues() {
+		subValues.set('x', new ModifierSubValue(0.0));
+		subValues.set('y', new ModifierSubValue(0.0));
+		subValues.set('z', new ModifierSubValue(0.0));
+		currentValue = 1.0;
+	}
+
+	override function noteMath(noteData:NotePositionData, lane:Int, curPos:Float, pf:Int) {
+		var mult:Float = currentValue;
+		var degX:Float = subValues.get('x').value * mult;
+		var degY:Float = subValues.get('y').value * mult;
+		var degZ:Float = subValues.get('z').value * mult;
+		if (degX == 0 && degY == 0 && degZ == 0)
+			return;
+
+		var cx:Float = (FlxG.width * 0.5) - (NoteMovement.arrowSize * 0.5);
+		var cy:Float = (FlxG.height * 0.5) - (NoteMovement.arrowSize * 0.5);
+		var x:Float = noteData.x - cx;
+		var y:Float = noteData.y - cy;
+		var z:Float = noteData.z;
+
+		var rx:Float = degX * Math.PI / 180.0;
+		var ry:Float = degY * Math.PI / 180.0;
+		var rz:Float = degZ * Math.PI / 180.0;
+
+		if (rx != 0) {
+			var c = Math.cos(rx);
+			var s = Math.sin(rx);
+			var ny = y * c - z * s;
+			var nz = y * s + z * c;
+			y = ny;
+			z = nz;
+		}
+		if (ry != 0) {
+			var c = Math.cos(ry);
+			var s = Math.sin(ry);
+			var nx = x * c + z * s;
+			var nz = -x * s + z * c;
+			x = nx;
+			z = nz;
+		}
+		if (rz != 0) {
+			var c = Math.cos(rz);
+			var s = Math.sin(rz);
+			var nx = x * c - y * s;
+			var ny = x * s + y * c;
+			x = nx;
+			y = ny;
+		}
+
+		noteData.x = x + cx;
+		noteData.y = y + cy;
+		noteData.z = z;
+		noteData.angleX += degX;
+		noteData.angleY += degY;
+		noteData.angleZ += degZ;
+	}
+
+	override function strumMath(noteData:NotePositionData, lane:Int, pf:Int) {
+		noteMath(noteData, lane, 0, pf);
+	}
+
+	override function reset() {
+		super.reset();
+		currentValue = 1.0;
+	}
+}
+
+class ExpandModifier extends Modifier {
+	override function setupSubValues() {
+		subValues.set('speed', new ModifierSubValue(3.0));
+	}
+
+	override function noteDistMath(noteDist:Float, lane:Int, curPos:Float, pf:Int) {
+		var timeSec:Float = Conductor.songPosition * 0.001;
+		var spd:Float = subValues.get('speed').value;
+		var mult:Float = FlxMath.remapToRange(FlxMath.fastCos(timeSec * spd), -1.0, 1.0, 0.75, 1.75);
+		return noteDist * FlxMath.lerp(1.0, mult, currentValue);
+	}
+}
+
+class CenteredModifier extends Modifier {
+	override function noteMath(noteData:NotePositionData, lane:Int, curPos:Float, pf:Int) {
+		var centerShift:Float = isDownscroll() ? -260.0 : 260.0;
+		noteData.y += centerShift * currentValue;
+	}
+
+	override function strumMath(noteData:NotePositionData, lane:Int, pf:Int) {
+		noteMath(noteData, lane, 0, pf);
+	}
+}
+
+class RandomVanishModifier extends Modifier {
+	override function setupSubValues() {
+		subValues.set('offset', new ModifierSubValue(240.0));
+	}
+
+	override function noteMath(noteData:NotePositionData, lane:Int, curPos:Float, pf:Int) {
+		var dist:Float = Math.abs(Math.abs(curPos) - subValues.get('offset').value);
+		if (dist < 160.0) {
+			var fade:Float = FlxMath.bound(FlxMath.remapToRange(dist, 80.0, 160.0, 1.0, 0.0), 0.0, 1.0);
+			noteData.alpha *= Math.max(0.0, 1.0 - fade * currentValue);
+		}
+	}
+}
+
+class RandomSpeedModifier extends Modifier {
+	override function noteMath(noteData:NotePositionData, lane:Int, curPos:Float, pf:Int) {
+		var h:Float = Math.abs(Math.sin(noteData.strumTime * 0.0137 + lane * 17.31) * 43758.5453);
+		var frac:Float = h - Math.floor(h);
+		var mult:Float = 1.0 + frac * currentValue;
+		noteData.y += curPos * (mult - 1.0) * (noteData.noteDist / 0.45);
+	}
+}
+
+class LaneStepZModifier extends Modifier {
+	override function noteMath(noteData:NotePositionData, lane:Int, curPos:Float, pf:Int) {
+		var colInSide:Int = lane % NoteMovement.keyCount;
+		var half:Float = (NoteMovement.keyCount - 1) * 0.5;
+		noteData.z += (colInSide - half) * currentValue;
+	}
+
+	override function strumMath(noteData:NotePositionData, lane:Int, pf:Int) {
+		noteMath(noteData, lane, 0, pf);
+	}
+}
+
+class FOVModifier extends Modifier {
+	override function noteMath(noteData:NotePositionData, lane:Int, curPos:Float, pf:Int) {
+		ModchartUtil.defaultFOV = Math.max(15.0, Math.min(165.0, 90.0 + currentValue));
+		if (noteData.z == 0)
+			noteData.z = 0.001;
+	}
+
+	override function strumMath(noteData:NotePositionData, lane:Int, pf:Int) {
+		ModchartUtil.defaultFOV = Math.max(15.0, Math.min(165.0, 90.0 + currentValue));
+		if (noteData.z == 0)
+			noteData.z = 0.001;
+	}
+
+	override function reset() {
+		super.reset();
+		ModchartUtil.defaultFOV = 90.0;
+	}
+}
+
+class VanishPointModifier extends Modifier {
+	override function setupSubValues() {
+		subValues.set('x', new ModifierSubValue(0.0));
+		subValues.set('y', new ModifierSubValue(0.0));
+		currentValue = 1.0;
+	}
+
+	override function noteMath(noteData:NotePositionData, lane:Int, curPos:Float, pf:Int) {
+		var vx:Float = subValues.get('x').value * currentValue;
+		var vy:Float = subValues.get('y').value * currentValue;
+		ModchartUtil.vanishX = vx;
+		ModchartUtil.vanishY = vy;
+		if ((vx != 0 || vy != 0) && noteData.z == 0)
+			noteData.z = 0.001;
+	}
+
+	override function strumMath(noteData:NotePositionData, lane:Int, pf:Int) {
+		noteMath(noteData, lane, 0, pf);
+	}
+
+	override function reset() {
+		super.reset();
+		currentValue = 1.0;
+		ModchartUtil.vanishX = 0.0;
+		ModchartUtil.vanishY = 0.0;
+	}
+}
+
 class ScaleModifier extends Modifier {
 	override function setupSubValues() {
 		baseValue = 1.0;
