@@ -18,6 +18,7 @@ class Perspective3DRenderer {
 	static var _frameMat:FlxMatrix = new FlxMatrix();
 	static var _cornerVec:Vector3D = new Vector3D();
 	static var _triIndices:DrawData<Int> = DrawData.ofArray([0, 1, 2, 0, 2, 3]);
+	static var _colors:DrawData<Int> = DrawData.ofArray([0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF]);
 	static var _rotX:Array<Float> = [0, 0, 0, 0];
 	static var _rotY:Array<Float> = [0, 0, 0, 0];
 	static var _verts:DrawData<Float> = new DrawData<Float>(8, true);
@@ -75,7 +76,7 @@ class Perspective3DRenderer {
 				_verts[i * 2] = cx + _rotX[i];
 				_verts[i * 2 + 1] = cy + _rotY[i];
 			}
-			cam.drawTriangles(sprite.graphic, _verts, _triIndices, _uvt, null, null, sprite.blend, false, sprite.antialiasing, sprite.colorTransform, sprite.shader);
+			cam.drawTriangles(sprite.graphic, _verts, _triIndices, _uvt, _colors, null, sprite.blend, false, sprite.antialiasing, sprite.colorTransform, sprite.shader);
 		}
 	}
 }
