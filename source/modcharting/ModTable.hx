@@ -19,6 +19,8 @@ class ModTable
     //so it should end up with a lot less loops and if checks each frame
     //index table by playfield, then lane, and then loop through each modifier
     public var table:Array<Array<Array<Modifier>>> = [];
+    // per-frame filtered active modifiers so per-note loops skip inactive modifiers
+    public var activeTable:Array<Array<Array<Modifier>>> = [];
 
     // reusable scratch so applyIncomingAngleMods stops allocating [0,0] per call
     var _incomingAngle:Array<Float> = [0, 0];
@@ -58,6 +60,7 @@ class ModTable
     {
         modifiers.clear();
         table = [];
+        activeTable = [];
 
         loadDefaultModifiers();
         syncMods();
@@ -105,16 +108,20 @@ class ModTable
     public function reconstructTable() : Void
     {
         table = [];
+        activeTable = [];
         syncMods();
 
         for (pf in 0...renderer.playfields.length)
         {
             if (table[pf] == null)
                 table[pf] = [];
+            if (activeTable[pf] == null)
+                activeTable[pf] = [];
 
             for (lane in 0...NoteMovement.totalKeyCount)
             {
                 table[pf].push([]);
+                activeTable[pf].push([]);
 
                 for (mod in modifiers)
                 {
@@ -127,69 +134,61 @@ class ModTable
         }
     }
 
+    public function updateActiveTable() : Void
+    {
+        for (pf in 0...table.length)
+            for (lane in 0...table[pf].length)
+            {
+                var dst = activeTable[pf][lane];
+                dst.resize(0);
+                for (mod in table[pf][lane])
+                    if (mod.currentValue != mod.baseValue || mod.hasActiveSubValues())
+                        dst.push(mod);
+            }
+    }
+
+    inline function getLaneMods(pf:Int, lane:Int) : Array<Modifier>
+        return (activeTable[pf] != null) ? activeTable[pf][lane] : null;
+
     public function applyStrumMods(noteData:NotePositionData, lane:Int, pf:Int) : Void
     {
-        if (table[pf] != null && table[pf][lane] != null)
-        {
-            var modList:Array<Modifier> = table[pf][lane];
-            for (mod in modList) {
-                if (mod.currentValue != mod.baseValue || mod.hasActiveSubValues())
-                    mod.getStrumPath(noteData, lane, pf);
-            }
-        }
+        var mods = getLaneMods(pf, lane);
+        if (mods != null)
+            for (mod in mods) mod.getStrumPath(noteData, lane, pf);
     }
     public function applyNoteMods(noteData:NotePositionData, lane:Int, curPos:Float, pf:Int) : Void
     {
-        if (table[pf] != null && table[pf][lane] != null)
-        {
-            var modList:Array<Modifier> = table[pf][lane];
-            for (mod in modList) {
-                if (mod.currentValue != mod.baseValue || mod.hasActiveSubValues())
-                    mod.getNotePath(noteData, lane, curPos, pf);
-            }
-        }
+        var mods = getLaneMods(pf, lane);
+        if (mods != null)
+            for (mod in mods) mod.getNotePath(noteData, lane, curPos, pf);
     }
     public function applyNoteDistMods(noteDist:Float, lane:Int, pf:Int) : Float
     {
-        if (table[pf] != null && table[pf][lane] != null)
-        {
-            var modList:Array<Modifier> = table[pf][lane];
-            for (mod in modList) {
-                if (mod.currentValue != mod.baseValue || mod.hasActiveSubValues())
-                    noteDist = mod.getNoteDist(noteDist, lane, 0, pf);
-            }
-        }
+        var mods = getLaneMods(pf, lane);
+        if (mods != null)
+            for (mod in mods) noteDist = mod.getNoteDist(noteDist, lane, 0, pf);
         return noteDist;
     }
     public function applyCurPosMods(lane:Int, curPos:Float, pf:Int) : Float
     {
-        if (table[pf] != null && table[pf][lane] != null)
-        {
-            var modList:Array<Modifier> = table[pf][lane];
-            for (mod in modList) {
-                if (mod.currentValue != mod.baseValue || mod.hasActiveSubValues())
-                    curPos = mod.getNoteCurPos(lane, curPos, pf);
-            }
-        }
+        var mods = getLaneMods(pf, lane);
+        if (mods != null)
+            for (mod in mods) curPos = mod.getNoteCurPos(lane, curPos, pf);
         return curPos;
     }
     public function applyIncomingAngleMods(lane:Int, curPos:Float, pf:Int) : Array<Float>
     {
         _incomingAngle[0] = 0;
         _incomingAngle[1] = 0;
-        if (table[pf] != null && table[pf][lane] != null)
-        {
-            var modList:Array<Modifier> = table[pf][lane];
-            for (mod in modList)
-            {
+        var mods = getLaneMods(pf, lane);
+        if (mods != null)
+            for (mod in mods)
                 if (mod.currentValue != mod.baseValue)
                 {
                     var ang = mod.getIncomingAngle(lane, curPos, pf);
                     _incomingAngle[0] += ang[0];
                     _incomingAngle[1] += ang[1];
                 }
-            }
-        }
         return _incomingAngle;
     }
 
@@ -206,7 +205,7 @@ class ModTable
             var easefunc = ModchartUtil.getFlxEaseByString(ease);  
             var startTimeMs = ModchartUtil.getTimeFromBeat(beat);
             var endTimeMs = startTimeMs + (time * 1000);
-            if (Conductor.songPosition >= endTimeMs) //cancel if should have ended
+            if (time <= 0 || Conductor.songPosition >= endTimeMs) //instant or cancel if should have ended
             {
                 mod.currentValue = targetVal;
                 if (mod.autoReturn && targetVal == mod.baseValue)
@@ -268,7 +267,7 @@ class ModTable
 
                 var startTimeMs = ModchartUtil.getTimeFromBeat(beat);
                 var endTimeMs = startTimeMs + (time * 1000);
-                if (Conductor.songPosition >= endTimeMs) //cancel if should have ended
+                if (time <= 0 || Conductor.songPosition >= endTimeMs) //instant or cancel if should have ended
                 {
                     subValObj.value = (isAutoReturn && time > 0) ? subValObj.baseValue : targetVal;
                     return;

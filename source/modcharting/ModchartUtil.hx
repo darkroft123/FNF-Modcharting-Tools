@@ -292,11 +292,15 @@ class ModchartUtil {
 				'smootherstepin' => FlxEase.smootherStepIn,
 				'smootherstepinout' => FlxEase.smootherStepInOut,
 				'smootherstepout' => FlxEase.smootherStepOut,
+				'classic' => classicEase,
 			];
 		}
 		var result = _easeMap.get(cleanEase);
 		return result != null ? result : FlxEase.linear;
 	}
+
+	static inline function classicEase(t:Float):Float
+		return (t <= 0) ? 0 : (t >= 1) ? 1 : (1.0 - Math.exp(-6.0 * t)) / (1.0 - Math.exp(-6.0));
 
 	public static function getTimeFromBeat(beat:Float) {
 		#if LEATHER

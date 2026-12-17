@@ -358,6 +358,7 @@ class ModchartFile {
 		if (data == null || renderer == null)
 			return;
 		renderer.eventManager.clearEvents();
+		renderer.eventManager.deferSort = true;
 		ModchartFuncs.resetShiftCounters();
 		for (i in data.events) {
 			if (i[EVENT_REPEAT] == null) // add repeat data if it doesnt exist
@@ -369,6 +370,17 @@ class ModchartFile {
 				}
 			} else {
 				addEvent(i, 0, -1);
+			}
+		}
+		renderer.eventManager.deferSort = false;
+		renderer.eventManager.sortEvents();
+		for (mod in renderer.modifierTable.modsArray) if (Std.isOfType(mod, Modifier.SpeedModifier)) {
+			var sm:Modifier.SpeedModifier = cast mod;
+			for (ev in data.events) if (ev[EVENT_TYPE] == "ease" && Std.parseFloat(Std.string(ev[EVENT_DATA][EVENT_EASETIME])) <= 0) {
+				var parts = ModchartUtil.splitArgs(Std.string(ev[EVENT_DATA][EVENT_EASEDATA]));
+				for (p in 0...Math.floor(parts.length / 2))
+					if (parts[p * 2 + 1].trim() == sm.tag)
+						sm.addSegment(ModchartUtil.getTimeFromBeat(Std.parseFloat(Std.string(ev[EVENT_DATA][EVENT_TIME]))), Std.parseFloat(parts[p * 2].trim()));
 			}
 		}
 	}

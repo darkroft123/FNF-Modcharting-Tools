@@ -349,6 +349,7 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 	];
 	
 	public static var easeList:Array<String> = [
+		"classic",
 		"backIn",
 		"backInOut",
 		"backOut",
@@ -978,19 +979,19 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 				beatTexts[i].text = beatStr;
 		}
 		var eventIsSelected:Bool = false;
-		for (i in 0...eventSprites.members.length) {
-			var pos = grid.x + (eventSprites.members[i].getBeatTime() * gridSize * 4) + (gridSize * 4);
-			// var dec = eventSprites.members[i].beatTime-Math.floor(eventSprites.members[i].beatTime);
-			eventSprites.members[i].x = pos; // + (dec*4*gridSize);
-			if (highlightedEvent != null)
-				if (eventSprites.members[i].data == highlightedEvent) {
-					eventIsSelected = true;
-					selectedEventBox.x = pos;
-				}
+		for (spr in eventSprites.members) {
+			if (!spr.alive)
+				continue;
+			var pos = grid.x + (spr.getBeatTime() * gridSize * 4) + (gridSize * 4);
+			spr.x = pos;
+			if (highlightedEvent != null && spr.data == highlightedEvent) {
+				eventIsSelected = true;
+				selectedEventBox.x = pos;
+			}
 		}
-		for (i in 0...repeatEventSprites.members.length) {
-			var ghost = repeatEventSprites.members[i];
-			ghost.x = grid.x + (ghost.getBeatTime() * gridSize * 4) + (gridSize * 4);
+		for (ghost in repeatEventSprites.members) {
+			if (ghost.alive)
+				ghost.x = grid.x + (ghost.getBeatTime() * gridSize * 4) + (gridSize * 4);
 		}
 		selectedEventBox.visible = eventIsSelected;
 
@@ -1148,12 +1149,13 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 				}
 				--n;
 			}
+			// O(log N) binary search in loadedNotes to avoid end-of-song freezes
 			var lo:Int = 0;
 			var hi:Int = loadedNotes.length;
 			var minTime:Float = Conductor.songPosition - 350;
 			while (lo < hi) {
 				var mid:Int = (lo + hi) >> 1;
-				if (loadedNotes[mid] != null && loadedNotes[mid].strumTime < minTime)
+				if (loadedNotes[mid].strumTime < minTime)
 					lo = mid + 1;
 				else
 					hi = mid;
@@ -1172,10 +1174,6 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 
 			while (unspawnIndex < loadedNotes.length) {
 				var dunceNote:Note = loadedNotes[unspawnIndex];
-				if (dunceNote == null) {
-					unspawnIndex++;
-					continue;
-				}
 				if (dunceNote.strumTime - Conductor.songPosition >= time)
 					break;
 				unspawnIndex++;
@@ -1198,7 +1196,14 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 			updateStagePreviewSing();
 		#end
 
-		notes.forEachAlive(function(daNote:Note) {
+		var nIdx:Int = 0;
+		while (nIdx < notes.members.length) {
+			var daNote:Note = notes.members[nIdx];
+			if (!daNote.alive || !daNote.exists) {
+				nIdx++;
+				continue;
+			}
+			var removed:Bool = false;
 			var canAutoHit:Bool = #if LEATHER daNote.shouldHit #else !daNote.ignoreNote #end;
 			if (canAutoHit && Conductor.songPosition >= daNote.strumTime) {
 				daNote.wasGoodHit = true;
@@ -1253,21 +1258,21 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 				}
 				#end
 				if (!daNote.isSustainNote) {
-					// daNote.kill();
 					notes.remove(daNote, true);
-					// daNote.destroy();
+					removed = true;
 				}
 			}
 
-			if (Conductor.songPosition > noteKillOffset + daNote.strumTime) {
+			if (!removed && Conductor.songPosition > noteKillOffset + daNote.strumTime) {
 				daNote.active = false;
 				daNote.visible = false;
 
-				// daNote.kill();
 				notes.remove(daNote, true);
-				// daNote.destroy();
+				removed = true;
 			}
-		});
+			if (!removed)
+				nIdx++;
+		}
 
 		if (FlxG.mouse.y < grid.y + grid.height && FlxG.mouse.y > grid.y) // not using overlap because the grid would go out of world bounds
 		{
@@ -1279,25 +1284,28 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 				if (FlxG.mouse.justPressed) {
 					stackedHighlightedEvents = []; // reset stacked events
 				}
+				var selectedAny = false;
+				var deletePressed = FlxG.keys.justPressed.BACKSPACE;
 				eventSprites.forEachAlive(function(event:ModchartEditorEvent) {
 					if (FlxG.mouse.overlaps(event)) {
 						if (FlxG.mouse.justPressed) {
 							highlightedEvent = event.data;
 							stackedHighlightedEvents.push(event.data);
-							onSelectEvent();
-							// trace(stackedHighlightedEvents);
+							selectedAny = true;
 						}
-						if (FlxG.keys.justPressed.BACKSPACE)
-							deleteEvent();
 					}
 				});
+				if (selectedAny) {
+					onSelectEvent();
+				} else if (deletePressed && highlightedEvent != null) {
+					deleteEvent();
+				}
 				if (FlxG.mouse.justPressed) {
 					updateStackedEventDataStepper();
 				}
 			} else {
 				if (FlxG.mouse.justPressed) {
 					var timeFromMouse = ((highlight.x - grid.x) / gridSize / 4) - 1;
-					// trace(timeFromMouse);
 					var event = addNewEvent(timeFromMouse);
 					highlightedEvent = event;
 					onSelectEvent();
@@ -1492,22 +1500,32 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 		return col;
 	}
 
+	function spawnPooledEventSprite(group:FlxTypedGroup<ModchartEditorEvent>, evData:Array<Dynamic>, alphaVal:Float, col:Int, ?overrideBeat:Null<Float> = null):ModchartEditorEvent {
+		var spr = group.recycle(ModchartEditorEvent, () -> new ModchartEditorEvent(evData));
+		spr.data = evData;
+		spr.overrideBeatTime = overrideBeat;
+		spr.alpha = alphaVal;
+		spr.color = col;
+		spr.revive();
+		return spr;
+	}
+
 	function updateEventSprites() {
-		eventSprites.clear();
-		repeatEventSprites.clear();
+		for (spr in eventSprites.members)
+			spr.kill();
+		for (spr in repeatEventSprites.members)
+			spr.kill();
 
 		for (i in 0...playfieldRenderer.modchart.data.events.length) {
 			var evData = playfieldRenderer.modchart.data.events[i];
 			var beat:Float = evData[1][0];
 			var evColor:Int = getRepeatEventColor(evData);
 
-			if (curBeat > beat - 5 && curBeat < beat + 5) {
-				var daEvent:ModchartEditorEvent = new ModchartEditorEvent(evData);
-				daEvent.color = evColor;
-				eventSprites.add(daEvent);
-			}
+			if (curBeat > beat - 5 && curBeat < beat + 5)
+				spawnPooledEventSprite(eventSprites, evData, 1.0, evColor);
 		}
 
+		// Show ghost clones (alpha = 0.4) on beats where the selected event repeats
 		if (highlightedEvent != null
 			&& highlightedEvent[EVENT_REPEAT] != null
 			&& highlightedEvent[EVENT_REPEAT][EVENT_REPEATBOOL] == true) {
@@ -1519,13 +1537,8 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 			if (repCount > 0 && repGap > 0) {
 				for (j in 1...(repCount + 1)) {
 					var repBeat:Float = baseBeat + (j * repGap);
-					if (curBeat > repBeat - 5 && curBeat < repBeat + 5) {
-						var ghost:ModchartEditorEvent = new ModchartEditorEvent(highlightedEvent);
-						ghost.overrideBeatTime = repBeat;
-						ghost.alpha = 0.4;
-						ghost.color = repColor;
-						repeatEventSprites.add(ghost);
-					}
+					if (curBeat > repBeat - 5 && curBeat < repBeat + 5)
+						spawnPooledEventSprite(repeatEventSprites, highlightedEvent, 0.4, repColor, repBeat);
 				}
 			}
 		}
@@ -1560,7 +1573,7 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 		var hi:Int = loadedNotes.length;
 		while (lo < hi) {
 			var mid:Int = (lo + hi) >> 1;
-			if (loadedNotes[mid] != null && loadedNotes[mid].strumTime + 350 < time)
+			if (loadedNotes[mid].strumTime + 350 < time)
 				lo = mid + 1;
 			else
 				hi = mid;
@@ -2198,7 +2211,7 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 			'NoteRotYModifier' => "Rotates the strum group and its notes in 3D around the strumset's own Y axis",
 			'PlayfieldRotModifier' => "Rotates the entire 3D playfield around screen center (subValues: x, y, z)",
 			'ExpandModifier' => "Pulses scroll speed with cosine over time (subValue: speed)",
-			'CenteredModifier' => "Moves receptors and notes toward vertical screen center",
+			'CenteredModifier' => "Moves receptors and notes toward vertical screen center (both: alternates upscroll/downscroll per lane)",
 			'RandomVanishModifier' => "Fades notes out around center line (subValue: offset)",
 			'RandomSpeedModifier' => "Deterministic per-note speed multiplier",
 			'LaneStepZModifier' => "Spaces each column in Z depth using NoteMovement.keyCount (respects lane system)",
@@ -2751,7 +2764,6 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 		repeatCheckbox.checked = highlightedEvent[EVENT_REPEAT][EVENT_REPEATBOOL];
 		if (!fromStackedEventStepper)
 			stackedEventStepper.value = 0;
-		dirtyUpdateEvents = true;
 	}
 
 	public override function getEvent(id:String, sender:Dynamic, data:Dynamic, ?params:Array<Dynamic>) {

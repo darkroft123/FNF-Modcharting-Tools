@@ -50,6 +50,7 @@ class NotePositionData implements IFlxDestroyable {
 	public var colorFillAlpha:Float = 1.0;
 	public var colorFillAlphaExplicit:Bool = false;
 	public var hasColorFill:Bool = false;
+	public var usePersp3D:Bool = false;
 	public var camera:flixel.FlxCamera;
 	public var cameraScrollX:Float = 0.0;
 	public var cameraScrollY:Float = 0.0;
@@ -203,6 +204,7 @@ class NotePositionData implements IFlxDestroyable {
 		this.colorFillAlpha = 1.0;
 		this.colorFillAlphaExplicit = false;
 		this.hasColorFill = false;
+		this.usePersp3D = false;
 		this.camera = null;
 		this.cameraScrollX = 0.0;
 		this.cameraScrollY = 0.0;

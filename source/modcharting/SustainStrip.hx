@@ -15,13 +15,14 @@ using StringTools;
 class SustainStrip extends FlxStrip
 {
     public static final noteUV:Array<Float> = [
-        0,0, //top left
-        1,0, //top right
-        0,0.5, //half left
-        1,0.5, //half right    
-        0,1, //bottom left
-        1,1, //bottom right 
+        0,0,1, //top left
+        1,0,1, //top right
+        0,0.5,1, //half left
+        1,0.5,1, //half right    
+        0,1,1, //bottom left
+        1,1,1, //bottom right 
     ];
+    static final DEG_TO_RAD:Float = 0.017453292519943295;
     public static final noteIndices:Array<Int> = [
         0,1,2,1,3,2, 2,3,4,3,4,5
         //makes 4 triangles
@@ -122,9 +123,11 @@ class SustainStrip extends FlxStrip
         super(0,0);
         updateGraphic(true);
         for (uv in noteUV)
-        {
             uvtData.push(uv);
+        for (i in 0...6) {
             vertices.push(0);
+            vertices.push(0);
+            colors.push(0xFFFFFFFF);
         }
         for (ind in noteIndices)
             indices.push(ind);
@@ -153,37 +156,40 @@ class SustainStrip extends FlxStrip
             yOffset *= -1;
 
         if (cachedVerts.length != 12)
-        {
             cachedVerts = [for (i in 0...12) 0.0];
-        }
-
-        var thisScale = safeScale(thisNotePos.z) * noteData.scaleX;
-        var halfScale = safeScale(nextHalfNotePos.z) * nextHalfNotePos.scaleX;
-        var nextScale = safeScale(nextNotePos.z) * nextNotePos.scaleX;
 
         var frameW:Float = (daNote.frameWidth > 0) ? daNote.frameWidth : 50.0;
-        var degToRad:Float = Math.PI / 180.0;
-        var thisHalfW:Float = (frameW * thisScale) * 0.5 * Math.cos(noteData.angleY * degToRad);
-        var halfHalfW:Float = (frameW * halfScale) * 0.5 * Math.cos(nextHalfNotePos.angleY * degToRad);
-        var nextHalfW:Float = (frameW * nextScale) * 0.5 * Math.cos(nextNotePos.angleY * degToRad);
+        var focalPx:Float = 320.0 / Math.max(0.05, Math.tan(ModchartUtil.defaultFOV * 0.5 * DEG_TO_RAD));
+        var pivotY:Float = thisNotePos.y;
 
-        // ReflectedSprite-style natural projection centered on the perspective-projected X axis:
-        // UV y = 0 is the flat base cut, UV y = 1 is the rounded cap.
-        // thisNotePos.x / nextHalfNotePos.x / nextNotePos.x are the projected center X coordinates.
-        cachedVerts[0] = thisNotePos.x - thisHalfW;
-        cachedVerts[1] = thisNotePos.y + yOffset;
-        cachedVerts[2] = thisNotePos.x + thisHalfW;
-        cachedVerts[3] = thisNotePos.y + yOffset;
+        inline function setRow(row:Int, rx:Float, ry:Float, rz:Float, scX:Float, ay:Float):Void {
+            var halfW:Float = (frameW * safeScale(rz) * scX) * 0.5;
+            var vi:Int = row * 4, ti:Int = row * 6;
+            if (ay != 0) {
+                var px:Float = halfW * Math.cos(ay * DEG_TO_RAD);
+                var pz:Float = -halfW * Math.sin(ay * DEG_TO_RAD);
+                var psL:Float = focalPx / Math.max(40.0, focalPx + pz);
+                var psR:Float = focalPx / Math.max(40.0, focalPx - pz);
+                var dyRel:Float = ry - pivotY;
+                cachedVerts[vi]     = rx - px * psL;
+                cachedVerts[vi + 1] = pivotY + dyRel * psL + yOffset;
+                cachedVerts[vi + 2] = rx + px * psR;
+                cachedVerts[vi + 3] = pivotY + dyRel * psR + yOffset;
+                uvtData[ti + 2] = psL;
+                uvtData[ti + 5] = psR;
+            } else {
+                cachedVerts[vi] = rx - halfW; cachedVerts[vi + 2] = rx + halfW;
+                cachedVerts[vi + 1] = cachedVerts[vi + 3] = ry + yOffset;
+                uvtData[ti + 2] = uvtData[ti + 5] = 1.0;
+            }
+        }
 
-        cachedVerts[4] = nextHalfNotePos.x - halfHalfW;
-        cachedVerts[5] = nextHalfNotePos.y + yOffset;
-        cachedVerts[6] = nextHalfNotePos.x + halfHalfW;
-        cachedVerts[7] = nextHalfNotePos.y + yOffset;
-
-        cachedVerts[8] = nextNotePos.x - nextHalfW;
-        cachedVerts[9] = nextNotePos.y + yOffset;
-        cachedVerts[10] = nextNotePos.x + nextHalfW;
-        cachedVerts[11] = nextNotePos.y + yOffset;
+        var ay0 = noteData.usePersp3D ? noteData.angleY : 0.0;
+        var ay1 = nextHalfNotePos.usePersp3D ? nextHalfNotePos.angleY : 0.0;
+        var ay2 = nextNotePos.usePersp3D ? nextNotePos.angleY : 0.0;
+        setRow(0, thisNotePos.x, thisNotePos.y, thisNotePos.z, noteData.scaleX, ay0);
+        setRow(1, nextHalfNotePos.x, nextHalfNotePos.y, nextHalfNotePos.z, nextHalfNotePos.scaleX, ay1);
+        setRow(2, nextNotePos.x, nextNotePos.y, nextNotePos.z, nextNotePos.scaleX, ay2);
 
         // Optimized zero-allocation vertex update (no cachedVerts.copy() per frame)
         if (vertices == null || vertices.length != 12)

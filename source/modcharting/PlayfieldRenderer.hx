@@ -45,7 +45,8 @@ class PlayfieldRenderer extends FlxSprite // extending flxsprite just so i can e
 	public var notes:FlxTypedGroup<Note>;
 	public var instance:ModchartMusicBeatState;
 	public var playStateInstance:PlayState;
-	public var playfields:Array<Playfield> = []; // adding an extra playfield will add 1 for each player
+	public var playfields:Array<Playfield> = [];
+	public var currentNoteSpeed:Float = 1.0; // adding an extra playfield will add 1 for each player
 
 	public var eventManager:ModchartEventManager;
 	public var modifierTable:ModTable;
@@ -222,6 +223,7 @@ class PlayfieldRenderer extends FlxSprite // extending flxsprite just so i can e
 
 	public function getNotePositions() {
 		_notePositions.resize(0);
+		modifierTable.updateActiveTable();
 		var hasDepth:Bool = false;
 		for (pf in 0...playfields.length) {
 			for (i in 0...strumGroup.members.length) {
@@ -245,6 +247,7 @@ class PlayfieldRenderer extends FlxSprite // extending flxsprite just so i can e
 				if (daNote == null || !daNote.alive || !daNote.exists)
 					continue;
 				var songSpeed = daNote.speed;
+				currentNoteSpeed = songSpeed;
 
 				var lane = (daNote.mustPress ? daNote.noteData + NoteMovement.keyCount : daNote.noteData);
 
@@ -321,19 +324,29 @@ class PlayfieldRenderer extends FlxSprite // extending flxsprite just so i can e
 		SustainRenderer.drawSustainAsSprite(this, noteData);
 	}
 
+	static var _drawStrums:Array<NotePositionData> = [];
+	static var _drawSustains:Array<NotePositionData> = [];
+	static var _drawNotes:Array<NotePositionData> = [];
+
 	public function drawStuff(notePositions:Array<NotePositionData>) {
+		_drawStrums.resize(0);
+		_drawSustains.resize(0);
+		_drawNotes.resize(0);
+
 		for (noteData in notePositions) {
 			if (noteData.isStrum)
-				drawStrum(noteData);
+				_drawStrums.push(noteData);
+			else if (noteData.isSustain)
+				_drawSustains.push(noteData);
+			else
+				_drawNotes.push(noteData);
 		}
-		for (noteData in notePositions) {
-			if (noteData.isSustain)
-				drawSustainNote(noteData);
-		}
-		for (noteData in notePositions) {
-			if (!noteData.isStrum && !noteData.isSustain)
-				drawNote(noteData);
-		}
+		for (noteData in _drawStrums)
+			drawStrum(noteData);
+		for (noteData in _drawSustains)
+			drawSustainNote(noteData);
+		for (noteData in _drawNotes)
+			drawNote(noteData);
 	}
 
 	public inline function getSustainPoint(noteData:NotePositionData, timeOffset:Float, ?xOffset:Float = 0):NotePositionData {

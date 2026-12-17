@@ -25,10 +25,8 @@ class Perspective3DRenderer {
 	static var _uvt:DrawData<Float> = new DrawData<Float>(12, true);
 
 	public static function draw(sprite:FlxSprite, noteData:NotePositionData):Void {
-		if (sprite == null || sprite.graphic == null || sprite.frame == null || sprite.cameras == null)
-			return;
 		var fr = sprite.frame.frame;
-		if (fr == null || fr.width <= 0 || fr.height <= 0)
+		if (fr.width <= 0 || fr.height <= 0)
 			return;
 
 		sprite.frame.prepareMatrix(_frameMat, FlxFrameAngle.ANGLE_0, sprite.flipX, sprite.flipY);
@@ -68,7 +66,7 @@ class Perspective3DRenderer {
 		var worldCX:Float = sprite.x - sprite.offset.x + halfFW;
 		var worldCY:Float = sprite.y - sprite.offset.y + halfFH;
 		for (cam in sprite.cameras) {
-			if (cam == null || !cam.visible || !cam.exists)
+			if (!cam.visible || !cam.exists)
 				continue;
 			var cx:Float = worldCX - cam.scroll.x * sprite.scrollFactor.x;
 			var cy:Float = worldCY - cam.scroll.y * sprite.scrollFactor.y;

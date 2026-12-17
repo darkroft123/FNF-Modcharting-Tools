@@ -22,6 +22,9 @@ import Note;
 import lime.math.Vector4;
 import haxe.ds.List;
 import flixel.group.FlxGroup.FlxTypedGroup;
+#if hxnoise
+import hxnoise.Perlin;
+#end
 
 using StringTools;
 
@@ -745,7 +748,7 @@ class AngleXModifier extends Modifier {
 	var _rollSub:ModifierSubValue;
 	override function setupSubValues() { subValues.set('roll', _rollSub = new ModifierSubValue(0.0)); }
 	override function noteMath(noteData:NotePositionData, lane:Int, curPos:Float, pf:Int) {
-		noteData.angleX += currentValue + (_rollSub != null ? _rollSub.value : 0.0) * (-curPos * 0.5);
+		noteData.angleX += currentValue + _rollSub.value * (-curPos * 0.5);
 	}
 	override function strumMath(noteData:NotePositionData, lane:Int, pf:Int) { noteData.angleX += currentValue; }
 }
@@ -754,7 +757,7 @@ class AngleYModifier extends Modifier {
 	var _twirlSub:ModifierSubValue;
 	override function setupSubValues() { subValues.set('twirl', _twirlSub = new ModifierSubValue(0.0)); }
 	override function noteMath(noteData:NotePositionData, lane:Int, curPos:Float, pf:Int) {
-		noteData.angleY += currentValue + (_twirlSub != null ? _twirlSub.value : 0.0) * (-curPos * 0.5);
+		noteData.angleY += currentValue + _twirlSub.value * (-curPos * 0.5);
 	}
 	override function strumMath(noteData:NotePositionData, lane:Int, pf:Int) { noteData.angleY += currentValue; }
 }
@@ -806,6 +809,7 @@ class NoteRotXModifier extends NoteRotBaseModifier {
 		noteData.scaleX *= persp;
 		noteData.scaleY *= persp;
 		noteData.angleX += currentValue;
+		noteData.usePersp3D = true;
 	}
 }
 
@@ -822,6 +826,7 @@ class NoteRotYModifier extends NoteRotBaseModifier {
 		noteData.scaleX *= persp;
 		noteData.scaleY *= persp;
 		noteData.angleY += currentValue;
+		noteData.usePersp3D = true;
 	}
 }
 
@@ -844,9 +849,9 @@ class PlayfieldRotModifier extends Modifier {
 	}
 
 	override function noteMath(noteData:NotePositionData, lane:Int, curPos:Float, pf:Int) {
-		var degX:Float = _xSub != null ? wrap360(_xSub.value * currentValue) : 0.0;
-		var degY:Float = _ySub != null ? wrap360(_ySub.value * currentValue) : 0.0;
-		var degZ:Float = _zSub != null ? wrap360(_zSub.value * currentValue) : 0.0;
+		var degX:Float = wrap360(_xSub.value * currentValue);
+		var degY:Float = wrap360(_ySub.value * currentValue);
+		var degZ:Float = wrap360(_zSub.value * currentValue);
 		if (degX == 0 && degY == 0 && degZ == 0) return;
 
 		var cx:Float = (FlxG.width - NoteMovement.arrowSize) * 0.5;
@@ -872,6 +877,7 @@ class PlayfieldRotModifier extends Modifier {
 		noteData.angleX += degX;
 		noteData.angleY += degY;
 		noteData.angleZ += degZ;
+		if (degX != 0 || degY != 0) noteData.usePersp3D = true;
 	}
 
 	override function strumMath(noteData:NotePositionData, lane:Int, pf:Int) { noteMath(noteData, lane, 0, pf); }
@@ -880,21 +886,23 @@ class PlayfieldRotModifier extends Modifier {
 
 class ExpandModifier extends Modifier {
 	var _speedSub:ModifierSubValue;
-
-	override function setupSubValues() {
-		_speedSub = new ModifierSubValue(3.0);
-		subValues.set('speed', _speedSub);
-	}
-
+	override function setupSubValues() { subValues.set('speed', _speedSub = new ModifierSubValue(3.0)); }
 	override function noteDistMath(noteDist:Float, lane:Int, curPos:Float, pf:Int) {
-		var timeSec:Float = Conductor.songPosition * 0.001;
-		var spd:Float = _speedSub != null ? _speedSub.value : 3.0;
-		var mult:Float = FlxMath.remapToRange(FlxMath.fastCos(timeSec * spd), -1.0, 1.0, 0.75, 1.75);
+		var mult:Float = FlxMath.remapToRange(FlxMath.fastCos(Conductor.songPosition * 0.001 * _speedSub.value), -1.0, 1.0, 0.75, 1.75);
 		return noteDist * FlxMath.lerp(1.0, mult, currentValue);
 	}
 }
 
 class CenteredModifier extends Modifier {
+	var _bothSub:ModifierSubValue;
+	override function setupSubValues() { subValues.set('both', _bothSub = new ModifierSubValue(0.0)); }
+
+	override function noteDistMath(noteDist:Float, lane:Int, curPos:Float, pf:Int) {
+		if (_bothSub.value != 0 && lane % 2 == 1)
+			return noteDist * (1.0 - _bothSub.value * 2.0);
+		return noteDist;
+	}
+
 	override function noteMath(noteData:NotePositionData, lane:Int, curPos:Float, pf:Int) {
 		var centerShift:Float = isDownscroll() ? -260.0 : 260.0;
 		noteData.y += centerShift * currentValue;
@@ -907,14 +915,9 @@ class CenteredModifier extends Modifier {
 
 class RandomVanishModifier extends Modifier {
 	var _offsetSub:ModifierSubValue;
-
-	override function setupSubValues() {
-		_offsetSub = new ModifierSubValue(240.0);
-		subValues.set('offset', _offsetSub);
-	}
-
+	override function setupSubValues() { subValues.set('offset', _offsetSub = new ModifierSubValue(240.0)); }
 	override function noteMath(noteData:NotePositionData, lane:Int, curPos:Float, pf:Int) {
-		var dist:Float = Math.abs(Math.abs(curPos) - (_offsetSub != null ? _offsetSub.value : 240.0));
+		var dist:Float = Math.abs(Math.abs(curPos) - _offsetSub.value);
 		if (dist < 160.0) {
 			var fade:Float = FlxMath.bound(FlxMath.remapToRange(dist, 80.0, 160.0, 1.0, 0.0), 0.0, 1.0);
 			noteData.alpha *= Math.max(0.0, 1.0 - fade * currentValue);
@@ -995,13 +998,104 @@ class ScaleYModifier extends Modifier {
 }
 
 class SpeedModifier extends Modifier {
-	override function setupSubValues() {
+	var segT:Array<Float> = [];
+	var segS:Array<Float> = [];
+	var segC:Array<Float> = [];
+
+	override function setupSubValues() { baseValue = 1.0; currentValue = 1.0; }
+
+	override function reset() {
+		super.reset();
 		baseValue = 1.0;
-		currentValue = 1.0;
+		segT.resize(0); segS.resize(0); segC.resize(0);
+	}
+
+	public function addSegment(timeMs:Float, speed:Float) {
+		if (Math.isNaN(timeMs) || Math.isNaN(speed)) return;
+		var n = segT.length;
+		if (n == 0) { segT.push(0); segS.push(1.0); segC.push(0); n = 1; }
+		if (timeMs <= segT[n - 1]) { segS[n - 1] = speed; return; }
+		segC.push(segC[n - 1] + (timeMs - segT[n - 1]) * segS[n - 1]);
+		segT.push(timeMs); segS.push(speed);
+		if (n >= 1) baseValue = -999999.0;
+	}
+
+	inline function integrateTime(t:Float):Float {
+		var lo = 0; var hi = segT.length - 1;
+		while (lo < hi) {
+			var mid = (lo + hi + 1) >> 1;
+			if (t >= segT[mid]) lo = mid else hi = mid - 1;
+		}
+		return segC[lo] + (t - segT[lo]) * segS[lo];
 	}
 
 	override function curPosMath(lane:Int, curPos:Float, pf:Int) {
-		return curPos * currentValue;
+		if (segT.length <= 1) return curPos * currentValue;
+		var sp = (renderer != null && renderer.currentNoteSpeed > 0) ? renderer.currentNoteSpeed : 1.0;
+		var songPos = Conductor.songPosition;
+		return (integrateTime(songPos) - integrateTime(songPos - (curPos / sp))) * sp;
+	}
+}
+
+class PerlinModifier extends Modifier {
+	#if hxnoise
+	var _perlin:Perlin = new Perlin();
+	#end
+
+	override function setupSubValues() {
+		subValues.set('speed', new ModifierSubValue(0.2));
+		subValues.set('x', new ModifierSubValue(0.0));
+		subValues.set('y', new ModifierSubValue(0.0));
+		subValues.set('z', new ModifierSubValue(0.0));
+		subValues.set('angle', new ModifierSubValue(0.0));
+	}
+
+	inline function getP(t:Float, side:Float, axis:Int):Float {
+		#if hxnoise
+		var p = switch (axis) {
+			case 1: _perlin.perlin(side, t, side);
+			case 2: _perlin.perlin(side, side, t);
+			case 3: _perlin.perlin(t, side, side);
+			default: _perlin.perlin(t, side, t);
+		};
+		return (-0.5 + p) * currentValue;
+		#else
+		return 0.25 * Math.sin(t * 1.7) * Math.cos(t * 0.9 + side + axis) * currentValue;
+		#end
+	}
+
+	inline function perlinAng(lane:Int):Float {
+		var t = Conductor.songPosition * 0.001 * subValues.get('speed').value * 0.5;
+		var side = (lane < NoteMovement.keyCount) ? 0.0 : 4.0;
+		return getP(t, side, 4) * subValues.get('angle').value;
+	}
+
+	override function getIncomingAngle(lane:Int, curPos:Float, pf:Int):Array<Float> {
+		var ang = perlinAng(lane);
+		return [0, -ang];
+	}
+
+	override function strumMath(noteData:NotePositionData, lane:Int, pf:Int) {
+		var t = Conductor.songPosition * 0.001 * subValues.get('speed').value * 0.5;
+		var side = (lane < NoteMovement.keyCount) ? 0.0 : 4.0;
+		noteData.x += getP(t, side, 1) * subValues.get('x').value;
+		noteData.y += getP(t, side, 2) * subValues.get('y').value;
+		noteData.z += getP(t, side, 3) * subValues.get('z').value;
+		var pAng = getP(t, side, 4) * subValues.get('angle').value;
+		noteData.angleZ += isDownscroll() ? pAng : -pAng;
+		if (pAng != 0) {
+			var ls = lane % NoteMovement.keyCount;
+			var half = NoteMovement.keyCount * 0.5;
+			var dist = (ls < half ? (ls + 1 - half - 0.5) : (ls - half + 0.5)) * NoteMovement.arrowSize;
+			var q = SimpleQuaternion.fromEuler(90.0, 0.0, isDownscroll() ? pAng : -pAng);
+			noteData.x += (q.x - 1.0) * dist;
+			noteData.y += q.y * dist;
+			noteData.z += q.z * dist;
+		}
+	}
+
+	override function noteMath(noteData:NotePositionData, lane:Int, curPos:Float, pf:Int) {
+		strumMath(noteData, lane, pf);
 	}
 }
 

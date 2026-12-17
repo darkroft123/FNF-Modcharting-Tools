@@ -71,7 +71,7 @@ class NoteRenderer {
 			return;
 
 		var strumNote = renderer.strumGroup.members[noteData.index];
-		var usePersp3D:Bool = (noteData.angleX != 0 || noteData.angleY != 0);
+		var usePersp3D:Bool = noteData.usePersp3D;
 		var changeX:Bool = noteData.z != 0;
 		var thisNotePos:Vector3D;
 
@@ -157,7 +157,7 @@ class NoteRenderer {
 		var noteW:Float = (daNote.frameWidth > 0 ? daNote.frameWidth : 160) * baseScaleX;
 		var noteOffsetX:Float = (Std.isOfType(daNote, Note)) ? ModchartUtil.getNoteOffsetX(cast daNote, renderer.instance) : 0;
 
-		var usePersp3D:Bool = (noteData.angleX != 0 || noteData.angleY != 0);
+		var usePersp3D:Bool = noteData.usePersp3D;
 
 		if (changeX) {
 			_vec3b.setTo(

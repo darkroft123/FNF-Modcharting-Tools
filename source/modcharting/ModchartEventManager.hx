@@ -13,6 +13,7 @@ class ModchartEventManager {
 	}
 
 	public var events:Array<ModchartEvent> = [];
+	public var deferSort:Bool = false;
 
 	public function update(elapsed:Float) {
 		var safety = 0;
@@ -40,11 +41,15 @@ class ModchartEventManager {
 		#end
 	}
 
-	public inline function addEvent(beat:Float, func:Array<String>->Void, args:Array<String>) {
-		var newEvent = new ModchartEvent(ModchartUtil.getTimeFromBeat(beat), func, args);
+	public inline function addEvent(beat:Float, func:Array<String>->Void, args:Array<String>, priority:Int = 0) {
+		var newEvent = new ModchartEvent(ModchartUtil.getTimeFromBeat(beat), func, args, priority);
+		if (deferSort) {
+			events.push(newEvent);
+			return;
+		}
 		var inserted = false;
 		for (i in eventIndex...events.length) {
-			if (newEvent.time < events[i].time) {
+			if (newEvent.time < events[i].time || (newEvent.time == events[i].time && newEvent.priority < events[i].priority)) {
 				events.insert(i, newEvent);
 				inserted = true;
 				break;
@@ -52,6 +57,14 @@ class ModchartEventManager {
 		}
 		if (!inserted)
 			events.push(newEvent);
+	}
+
+	public inline function sortEvents() {
+		haxe.ds.ArraySort.sort(events, function(a:ModchartEvent, b:ModchartEvent):Int {
+			if (a.time < b.time) return -1;
+			if (a.time > b.time) return 1;
+			return a.priority - b.priority;
+		});
 	}
 
 	public inline function clearEvents() {

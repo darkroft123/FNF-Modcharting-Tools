@@ -211,6 +211,7 @@ class SustainRenderer {
 			}
 		}
 
+		var fovRad:Float = ModchartUtil.defaultFOV * (Math.PI / 180);
 		_vec3.setTo(
 			noteData.x + thisXOffset + (noteW * 0.5) + noteOffsetX,
 			noteData.y + (NoteMovement.arrowSizes[noteData.lane] / 2),
@@ -218,14 +219,14 @@ class SustainRenderer {
 		);
 		var thisNotePos = ModchartUtil.calculatePerspective(
 			_vec3,
-			ModchartUtil.defaultFOV * (Math.PI / 180),
+			fovRad,
 			0,
 			yOffsetThingy - (NoteMovement.arrowSizes[noteData.lane] / 2)
 		);
 
 		var timeOffsetEnd:Float = isHoldEnd ? -timeToNextSustain : -(timeToNextSustain + 1.5);
-		var nextHalfNotePos:NotePositionData = getSustainPoint(renderer, noteData, -timeToNextSustain * 0.5, halfXOffset);
-		var nextNotePos:NotePositionData = getSustainPoint(renderer, noteData, timeOffsetEnd, endXOffset);
+		var nextHalfNotePos:NotePositionData = getSustainPoint(renderer, noteData, -timeToNextSustain * 0.5, halfXOffset, noteW, noteOffsetX, fovRad);
+		var nextNotePos:NotePositionData = getSustainPoint(renderer, noteData, timeOffsetEnd, endXOffset, noteW, noteOffsetX, fovRad);
 
 		var flipGraphic = (noteData.noteDist > 0);
 		var fixedAngY = ((noteData.incomingAngleY % 360) + 360) % 360;
@@ -249,7 +250,7 @@ class SustainRenderer {
 		NotePositionData.recycle(nextNotePos);
 	}
 
-	public static function getSustainPoint(renderer:PlayfieldRenderer, noteData:NotePositionData, timeOffset:Float, ?xOffset:Float = 0):NotePositionData {
+	public static function getSustainPoint(renderer:PlayfieldRenderer, noteData:NotePositionData, timeOffset:Float, ?xOffset:Float = 0, ?cachedNoteW:Float = -1, ?cachedNoteOffsetX:Float = 0, ?cachedFovRad:Float = -1):NotePositionData {
 		var daNote = renderer.notes.members[noteData.index];
 		var songSpeed = daNote.speed;
 		var lane = noteData.lane;
@@ -270,18 +271,24 @@ class SustainRenderer {
 		renderer.modifierTable.applyNoteMods(result, lane, curPos, pf);
 		result.finalizeColorFill();
 
-		var baseScaleX:Float = (NoteMovement.defaultScale != null && lane >= 0 && lane < NoteMovement.defaultScale.length)
-			? NoteMovement.defaultScale[lane]
-			: result.scaleX;
-		var noteW:Float = (daNote.frameWidth > 0 ? daNote.frameWidth : 160) * baseScaleX;
+		var noteW:Float = cachedNoteW;
+		var noteOffX:Float = cachedNoteOffsetX;
+		if (noteW < 0) {
+			var baseScaleX:Float = (NoteMovement.defaultScale != null && lane >= 0 && lane < NoteMovement.defaultScale.length)
+				? NoteMovement.defaultScale[lane]
+				: result.scaleX;
+			noteW = (daNote.frameWidth > 0 ? daNote.frameWidth : 160) * baseScaleX;
+			noteOffX = ModchartUtil.getNoteOffsetX(daNote, renderer.instance);
+		}
+		var fovRad:Float = cachedFovRad >= 0 ? cachedFovRad : (ModchartUtil.defaultFOV * (Math.PI / 180));
 		_vec3b.setTo(
-			result.x + xOffset + (noteW * 0.5) + ModchartUtil.getNoteOffsetX(daNote, renderer.instance),
+			result.x + xOffset + (noteW * 0.5) + noteOffX,
 			result.y + (NoteMovement.arrowSizes[result.lane] / 2),
 			result.z * 0.001
 		);
 		var finalPos = ModchartUtil.calculatePerspective(
 			_vec3b,
-			ModchartUtil.defaultFOV * (Math.PI / 180),
+			fovRad,
 			0,
 			0
 		);

@@ -504,11 +504,14 @@ class ModchartFuncs
         var args = ModchartUtil.splitArgs(argsAsString);
 
         var func = function(arguments:Array<String>) {
-            var durationInSeconds:Float = (ModchartUtil.getTimeFromBeat(beat + time) - ModchartUtil.getTimeFromBeat(beat)) * 0.001;
-            if (durationInSeconds <= 0)
-                durationInSeconds = time * Conductor.crochet * 0.001;
-            if (durationInSeconds <= 0)
-                durationInSeconds = 0.001;
+            var durationInSeconds:Float = 0;
+            if (time > 0) {
+                durationInSeconds = (ModchartUtil.getTimeFromBeat(beat + time) - ModchartUtil.getTimeFromBeat(beat)) * 0.001;
+                if (durationInSeconds <= 0)
+                    durationInSeconds = time * Conductor.crochet * 0.001;
+                if (durationInSeconds <= 0)
+                    durationInSeconds = 0.001;
+            }
             
             for (i in 0...Math.floor(arguments.length/2))
             {
@@ -549,7 +552,7 @@ class ModchartFuncs
                 
             }
         };
-        instance.playfieldRenderer.eventManager.addEvent(beat, func, args);
+        instance.playfieldRenderer.eventManager.addEvent(beat, func, args, time > 0 ? 1 : 0);
     }
     
 }
