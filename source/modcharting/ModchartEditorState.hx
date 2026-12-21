@@ -349,7 +349,6 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 	];
 	
 	public static var easeList:Array<String> = [
-		"classic",
 		"backIn",
 		"backInOut",
 		"backOut",
@@ -2557,13 +2556,13 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 			eventEaseInputText.text = easeStr;
 			eventEaseInputText.onTextChange.dispatch("", ""); // make sure it updates
 			hasUnsavedChanges = true;
-			tweenPreview.ease = CoolUtil.easeFromString(easeStr);
+			tweenPreview.ease = ModchartUtil.getFlxEaseByString(easeStr);
 		});
 		centerXToObject(eventEaseInputText, easeDropDown);
 
 		tweenPreview.x = easeDropDown.x;
 		tweenPreview.y = easeDropDown.y + 75;
-		tweenPreview.ease = CoolUtil.easeFromString(easeList[0]);
+		tweenPreview.ease = ModchartUtil.getFlxEaseByString(easeList[0]);
 
 		eventModifierDropDown = new FlxUIDropDownMenu(25, 50 + 20, FlxUIDropDownMenu.makeStrIdLabelArray(mods, true), function(mod:String) {
 			var modName = mods[Std.parseInt(mod)];

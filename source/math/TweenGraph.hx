@@ -51,6 +51,8 @@ class TweenGraph extends FlxSpriteGroup {
     @:noCompletion
     private function set_ease(ease:EaseFunction) {
         lerp = 0;
+        if (ease == null)
+            ease = FlxEase.linear;
         return this.ease = ease;
     }
 }
