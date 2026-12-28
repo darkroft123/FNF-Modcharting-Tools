@@ -28,23 +28,39 @@ class TweenGraph extends FlxSpriteGroup {
 
     override function update(elapsed:Float) {
         super.update(elapsed);
-        if(lerp < 1.0){
-            lerp += elapsed;
-        }
-        if(lerp > 1.0){
-            lerp = 1.0;
-        }
-        for(member in members){
-            member.y = FlxMath.lerp(member.y, (-ease(member.ID / (length - 1)) * 100) + 100 + y, lerp);
-            try{
-                var next:FlxPoint = members[members.indexOf(member) + 1].getPosition();
-                member.angle = FlxAngle.angleBetweenPoint(member, next, true);
-                member.setGraphicSize(Math.sqrt(Math.pow(next.x - member.x, 2) + Math.pow(next.y - member.y, 2)), member.height);
-                next.put();
+        try {
+            if(lerp < 1.0){
+                lerp += elapsed;
             }
-            catch(e){
-
+            if(lerp > 1.0){
+                lerp = 1.0;
             }
+            var len = members.length;
+            if (len <= 1) return;
+            for(i in 0...len){
+                var member = members[i];
+                if (member == null) continue;
+                var t = (len > 1) ? (member.ID / (len - 1)) : 0;
+                var eased = (ease != null ? ease(t) : t);
+                member.y = FlxMath.lerp(member.y, (-eased * 100) + 100 + y, lerp);
+                if (i < len - 1) {
+                    var nextMember = members[i + 1];
+                    if (nextMember == null) continue;
+                    var next:FlxPoint = nextMember.getPosition();
+                    if (next != null) {
+                        member.angle = FlxAngle.angleBetweenPoint(member, next, true);
+                        var dx = next.x - member.x;
+                        var dy = next.y - member.y;
+                        var dist = Math.sqrt(dx * dx + dy * dy);
+                        if (dist > 0)
+                            member.setGraphicSize(dist, member.height);
+                        next.put();
+                    }
+                }
+            }
+        } catch (e:Dynamic) {
+            // Prevent preview graph from crashing the whole editor.
+            // trace('[TweenGraph] update error: ' + e);
         }
     }
 

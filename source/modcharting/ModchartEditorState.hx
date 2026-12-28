@@ -817,6 +817,12 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 		hideUI.x -= hideUI.width;
 		add(hideUI);
 
+		var helpBtn:FlxButton = new FlxButton(0, hideUI.y, 'Help', function() {
+			openSubState(new ModchartEditorHelpSubstate());
+		});
+		helpBtn.x = hideUI.x - helpBtn.width - 5;
+		add(helpBtn);
+
 		playfieldRenderer.editorPaused = true;
 		setPosition(0);
 		dirtyUpdateNotes = true;
@@ -1279,38 +1285,34 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 				highlight.x = FlxG.mouse.x;
 			else
 				highlight.x = (Math.floor((FlxG.mouse.x - (grid.x % gridSize)) / gridSize) * gridSize) + (grid.x % gridSize);
-			if (FlxG.mouse.overlaps(eventSprites)) {
+
+			var mouseOnEvent = false;
+			eventSprites.forEachAlive(function(event:ModchartEditorEvent) {
+				if (FlxG.mouse.overlaps(event))
+					mouseOnEvent = true;
+			});
+
+			if (mouseOnEvent) {
 				if (FlxG.mouse.justPressed) {
 					stackedHighlightedEvents = []; // reset stacked events
-				}
-				var selectedAny = false;
-				var deletePressed = FlxG.keys.justPressed.BACKSPACE;
-				eventSprites.forEachAlive(function(event:ModchartEditorEvent) {
-					if (FlxG.mouse.overlaps(event)) {
-						if (FlxG.mouse.justPressed) {
+					eventSprites.forEachAlive(function(event:ModchartEditorEvent) {
+						if (FlxG.mouse.overlaps(event)) {
 							highlightedEvent = event.data;
 							stackedHighlightedEvents.push(event.data);
-							selectedAny = true;
 						}
-					}
-				});
-				if (selectedAny) {
+					});
 					onSelectEvent();
-				} else if (deletePressed && highlightedEvent != null) {
+					updateStackedEventDataStepper();
+				} else if (FlxG.keys.justPressed.BACKSPACE && highlightedEvent != null) {
 					deleteEvent();
 				}
-				if (FlxG.mouse.justPressed) {
-					updateStackedEventDataStepper();
-				}
-			} else {
-				if (FlxG.mouse.justPressed) {
-					var timeFromMouse = ((highlight.x - grid.x) / gridSize / 4) - 1;
-					var event = addNewEvent(timeFromMouse);
-					highlightedEvent = event;
-					onSelectEvent();
-					updateEventSprites();
-					dirtyUpdateEvents = true;
-				}
+			} else if (FlxG.mouse.justPressed) {
+				var timeFromMouse = ((highlight.x - grid.x) / gridSize / 4) - 1;
+				var event = addNewEvent(timeFromMouse);
+				highlightedEvent = event;
+				onSelectEvent();
+				updateEventSprites();
+				dirtyUpdateEvents = true;
 			}
 		}
 
@@ -1465,17 +1467,23 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 		var event:Array<Dynamic> = ['ease', [time, 1, 'cubeInOut', ','], [false, 1, 1]];
 		if (highlightedEvent != null) // copy over current event data (without acting as a reference)
 		{
-			event[EVENT_TYPE] = highlightedEvent[EVENT_TYPE];
-			if (event[EVENT_TYPE] == 'ease') {
-				event[EVENT_DATA][EVENT_EASETIME] = highlightedEvent[EVENT_DATA][EVENT_EASETIME];
-				event[EVENT_DATA][EVENT_EASE] = highlightedEvent[EVENT_DATA][EVENT_EASE];
-				event[EVENT_DATA][EVENT_EASEDATA] = highlightedEvent[EVENT_DATA][EVENT_EASEDATA];
-			} else {
-				event[EVENT_DATA][EVENT_SETDATA] = highlightedEvent[EVENT_TYPE][EVENT_SETDATA];
+			try {
+				event[EVENT_TYPE] = highlightedEvent[EVENT_TYPE];
+				if (event[EVENT_TYPE] == 'ease') {
+					event[EVENT_DATA][EVENT_EASETIME] = highlightedEvent[EVENT_DATA][EVENT_EASETIME];
+					event[EVENT_DATA][EVENT_EASE] = highlightedEvent[EVENT_DATA][EVENT_EASE];
+					event[EVENT_DATA][EVENT_EASEDATA] = highlightedEvent[EVENT_DATA][EVENT_EASEDATA];
+				} else {
+					event[EVENT_DATA][EVENT_SETDATA] = highlightedEvent[EVENT_DATA][EVENT_SETDATA];
+				}
+				if (highlightedEvent[EVENT_REPEAT] != null) {
+					event[EVENT_REPEAT][EVENT_REPEATBOOL] = highlightedEvent[EVENT_REPEAT][EVENT_REPEATBOOL];
+					event[EVENT_REPEAT][EVENT_REPEATCOUNT] = highlightedEvent[EVENT_REPEAT][EVENT_REPEATCOUNT];
+					event[EVENT_REPEAT][EVENT_REPEATBEATGAP] = highlightedEvent[EVENT_REPEAT][EVENT_REPEATBEATGAP];
+				}
+			} catch (_:Dynamic) {
+				// keep defaults
 			}
-			event[EVENT_REPEAT][EVENT_REPEATBOOL] = highlightedEvent[EVENT_REPEAT][EVENT_REPEATBOOL];
-			event[EVENT_REPEAT][EVENT_REPEATCOUNT] = highlightedEvent[EVENT_REPEAT][EVENT_REPEATCOUNT];
-			event[EVENT_REPEAT][EVENT_REPEATBEATGAP] = highlightedEvent[EVENT_REPEAT][EVENT_REPEATBEATGAP];
 		}
 		playfieldRenderer.modchart.data.events.push(event);
 		hasUnsavedChanges = true;
@@ -2479,7 +2487,7 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 			var data = getCurrentEventInData();
 			if (data != null) {
 				highlightedEvent = data;
-				eventDataInputText.text = highlightedEvent[EVENT_DATA][EVENT_EASEDATA];
+				eventDataInputText.text = findCorrectModData(data) ?? "";
 				dirtyUpdateEvents = true;
 				hasUnsavedChanges = true;
 			}
@@ -2490,7 +2498,7 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 			var data = getCurrentEventInData();
 			if (data != null) {
 				highlightedEvent = data;
-				eventDataInputText.text = highlightedEvent[EVENT_DATA][EVENT_EASEDATA];
+				eventDataInputText.text = findCorrectModData(data) ?? "";
 				dirtyUpdateEvents = true;
 				hasUnsavedChanges = true;
 			}
@@ -2516,17 +2524,19 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 
 		eventTypeDropDown = new FlxUIDropDownMenu(25 + 500, 50, FlxUIDropDownMenu.makeStrIdLabelArray(eventTypes, true), function(mod:String) {
 			var et = eventTypes[Std.parseInt(mod)];
-			trace(et);
 			var data = getCurrentEventInData();
 			if (data != null) {
 				// if (data[EVENT_TYPE] != et)
-				data = convertModData(data, et);
-				highlightedEvent = data;
-				trace(highlightedEvent);
+				var converted = convertModData(data, et);
+				var idx = playfieldRenderer.modchart.data.events.indexOf(data);
+				if (idx != -1) {
+					playfieldRenderer.modchart.data.events[idx] = converted;
+					highlightedEvent = converted;
+				} else {
+					highlightedEvent = converted;
+				}
 			}
-			eventEaseInputText.alpha = 1;
-			if (et != 'ease')
-				eventEaseInputText.alpha = 0.5;
+			eventEaseInputText.alpha = (et == 'ease') ? 1 : 0.5;
 			dirtyUpdateEvents = true;
 			hasUnsavedChanges = true;
 		});
@@ -2594,10 +2604,15 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 		eventDataInputText.onTextChange.add((str:String, str2:String) -> {
 			var data = getCurrentEventInData();
 			if (data != null) {
-				data[EVENT_DATA][EVENT_EASEDATA] = eventDataInputText.text;
-				highlightedEvent = data;
-				dirtyUpdateEvents = true;
-				hasUnsavedChanges = true;
+				try {
+					if (data[EVENT_TYPE] == 'ease')
+						data[EVENT_DATA][EVENT_EASEDATA] = eventDataInputText.text;
+					else
+						data[EVENT_DATA][EVENT_SETDATA] = eventDataInputText.text;
+					highlightedEvent = data;
+					dirtyUpdateEvents = true;
+					hasUnsavedChanges = true;
+				} catch (_:Dynamic) {}
 			}
 		});
 
@@ -2606,7 +2621,7 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 			if (data != null) {
 				highlightedEvent = data;
 				updateSelectedEventDataStepper();
-				eventDataInputText.text = highlightedEvent[EVENT_DATA][EVENT_EASEDATA];
+				eventDataInputText.text = findCorrectModData(highlightedEvent) ?? "";
 				eventModInputText.text = getEventModData(true);
 				eventValueInputText.text = getEventModData(false);
 				dirtyUpdateEvents = true;
@@ -2618,7 +2633,7 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 			if (data != null) {
 				highlightedEvent = data;
 				updateSelectedEventDataStepper();
-				eventDataInputText.text = highlightedEvent[EVENT_DATA][EVENT_EASEDATA];
+				eventDataInputText.text = findCorrectModData(highlightedEvent) ?? "";
 				eventModInputText.text = getEventModData(true);
 				eventValueInputText.text = getEventModData(false);
 				dirtyUpdateEvents = true;
@@ -2725,94 +2740,106 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 
 	public function onSelectEvent(fromStackedEventStepper = false) {
 		// update texts and stuff
-		updateSelectedEventDataStepper();
-		updateEventSprites();
-		try{
-			eventTimeStepper.value = highlightedEvent[EVENT_DATA][EVENT_TIME];
-		}
-		catch(e){
-			eventTimeStepper.value = 0;
-		}
-		try{
-			eventDataInputText.text = highlightedEvent[EVENT_DATA][EVENT_EASEDATA] ?? "unknown";
-		}
-		catch(e){
-			eventDataInputText.text = "unknown";
-		}
-		eventEaseInputText.alpha = 0.5;
-		eventTimeInputText.alpha = 0.5;
-		if (highlightedEvent[EVENT_TYPE] == 'ease') {
-			eventEaseInputText.alpha = 1;
-			eventTimeInputText.alpha = 1;
-			eventEaseInputText.text = highlightedEvent[EVENT_DATA][EVENT_EASE];
-			eventTimeInputText.text = highlightedEvent[EVENT_DATA][EVENT_EASETIME];
-		}
-		eventTypeDropDown.selectedLabel = highlightedEvent[EVENT_TYPE];
-		var modData = getEventModData(true);
-		eventModInputText.text = modData;
-		eventValueInputText.text = getEventModData(false);
-		var modParts = modData.split(":");
-		var baseMod = modParts[0];
-		updateSubModList(baseMod);
-		if (modParts.length > 1 && subMods.contains(modParts[1]))
-			subModDropDown.selectedLabel = modParts[1];
-		else
-			subModDropDown.selectedLabel = "";
-		repeatBeatGapStepper.value = highlightedEvent[EVENT_REPEAT][EVENT_REPEATBEATGAP];
-		repeatCountStepper.value = highlightedEvent[EVENT_REPEAT][EVENT_REPEATCOUNT];
-		repeatCheckbox.checked = highlightedEvent[EVENT_REPEAT][EVENT_REPEATBOOL];
-		if (!fromStackedEventStepper)
-			stackedEventStepper.value = 0;
+		if (highlightedEvent == null)
+			return;
+		try {
+			updateSelectedEventDataStepper();
+			updateEventSprites();
+
+			var evType:String = Std.string(highlightedEvent[EVENT_TYPE]);
+			var evData:Array<Dynamic> = cast highlightedEvent[EVENT_DATA];
+			var isEase = (evType == 'ease');
+
+			eventTypeDropDown.selectedLabel = evType;
+
+			var eventTime:Dynamic = (evData != null && evData.length > EVENT_TIME) ? evData[EVENT_TIME] : 0;
+			eventTimeStepper.value = Std.parseFloat(Std.string(eventTime));
+			if (Math.isNaN(eventTimeStepper.value))
+				eventTimeStepper.value = 0;
+
+			eventEaseInputText.alpha = isEase ? 1 : 0.5;
+			eventTimeInputText.alpha = isEase ? 1 : 0.5;
+
+			if (isEase) {
+				var easeData:Dynamic = (evData != null && evData.length > EVENT_EASEDATA) ? evData[EVENT_EASEDATA] : "";
+				var easeName:Dynamic = (evData != null && evData.length > EVENT_EASE) ? evData[EVENT_EASE] : "linear";
+				var easeTime:Dynamic = (evData != null && evData.length > EVENT_EASETIME) ? evData[EVENT_EASETIME] : "1";
+				eventDataInputText.text = Std.string(easeData == null ? "" : easeData);
+				eventEaseInputText.text = Std.string(easeName == null ? "linear" : easeName);
+				eventTimeInputText.text = Std.string(easeTime == null ? "1" : easeTime);
+			} else {
+				var setData:Dynamic = (evData != null && evData.length > EVENT_SETDATA) ? evData[EVENT_SETDATA] : "";
+				eventDataInputText.text = Std.string(setData == null ? "" : setData);
+				eventEaseInputText.text = "linear";
+				eventTimeInputText.text = "1";
+			}
+
+			var modData = getEventModData(true);
+			eventModInputText.text = modData;
+			eventValueInputText.text = getEventModData(false);
+
+			var modParts = modData.split(":");
+			updateSubModList(modParts[0]);
+			subModDropDown.selectedLabel = (modParts.length > 1 && subMods.contains(modParts[1])) ? modParts[1] : "";
+
+			if (highlightedEvent[EVENT_REPEAT] != null) {
+				repeatBeatGapStepper.value = highlightedEvent[EVENT_REPEAT][EVENT_REPEATBEATGAP];
+				repeatCountStepper.value = highlightedEvent[EVENT_REPEAT][EVENT_REPEATCOUNT];
+				repeatCheckbox.checked = highlightedEvent[EVENT_REPEAT][EVENT_REPEATBOOL];
+			} else {
+				repeatBeatGapStepper.value = 0;
+				repeatCountStepper.value = 1;
+				repeatCheckbox.checked = false;
+			}
+
+			if (!fromStackedEventStepper)
+				stackedEventStepper.value = 0;
+		} catch (_:Dynamic) {}
 	}
 
 	public override function getEvent(id:String, sender:Dynamic, data:Dynamic, ?params:Array<Dynamic>) {
 		if (id == FlxUINumericStepper.CHANGE_EVENT && (sender is FlxUINumericStepper)) {
 			var nums:FlxUINumericStepper = cast sender;
-			var wname = nums.name;
-			switch (wname) {
-				case "selectedEventMod": // stupid steppers which dont have normal callbacks
+			switch (nums.name) {
+				case "selectedEventMod":
 					if (highlightedEvent != null) {
-						try{
-							eventDataInputText.text = highlightedEvent[EVENT_DATA][EVENT_EASEDATA];
-						}
-						catch(e){
-							eventDataInputText.text = "";
-						}
+						eventDataInputText.text = findCorrectModData(highlightedEvent) ?? "";
 						eventModInputText.text = getEventModData(true);
 						eventValueInputText.text = getEventModData(false);
 					}
 				case "repeatBeatGap":
-					var data = getCurrentEventInData();
-					if (data != null) {
-						data[EVENT_REPEAT][EVENT_REPEATBEATGAP] = repeatBeatGapStepper.value;
-						highlightedEvent = data;
+					var cur = getCurrentEventInData();
+					if (cur != null && cur[EVENT_REPEAT] != null) {
+						cur[EVENT_REPEAT][EVENT_REPEATBEATGAP] = repeatBeatGapStepper.value;
+						highlightedEvent = cur;
 						hasUnsavedChanges = true;
 						dirtyUpdateEvents = true;
 					}
 				case "repeatCount":
-					var data = getCurrentEventInData();
-					if (data != null) {
-						data[EVENT_REPEAT][EVENT_REPEATCOUNT] = repeatCountStepper.value;
-						highlightedEvent = data;
+					var cur = getCurrentEventInData();
+					if (cur != null && cur[EVENT_REPEAT] != null) {
+						cur[EVENT_REPEAT][EVENT_REPEATCOUNT] = repeatCountStepper.value;
+						highlightedEvent = cur;
 						hasUnsavedChanges = true;
 						dirtyUpdateEvents = true;
 					}
 				case "stackedEvent":
-					if (highlightedEvent != null) {
-						// trace(stackedHighlightedEvents);
-						highlightedEvent = stackedHighlightedEvents[Std.int(stackedEventStepper.value)];
+					var idx = Std.int(stackedEventStepper.value);
+					if (stackedHighlightedEvents != null && idx >= 0 && idx < stackedHighlightedEvents.length) {
+						highlightedEvent = stackedHighlightedEvents[idx];
 						onSelectEvent(true);
 					}
 				case "eventTime":
-					var data = getCurrentEventInData();
-					if (data != null) {
-						data[EVENT_DATA][EVENT_TIME] = eventTimeStepper.value;
-						highlightedEvent = data;
+					var cur = getCurrentEventInData();
+					if (cur != null && cur[EVENT_DATA] != null) {
+						cur[EVENT_DATA][EVENT_TIME] = eventTimeStepper.value;
+						highlightedEvent = cur;
 						hasUnsavedChanges = true;
 						dirtyUpdateEvents = true;
 					}
 			}
 		}
+		super.getEvent(id, sender, data, params);
 	}
 
 	public var playfieldCountStepper:FlxUINumericStepper;
@@ -3317,27 +3344,32 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 	#end
 
 	public function addUI(tab_group:FlxUI, name:String, ui:FlxSprite, title:String = "", body:String = "", anchor:Anchor = null) {
-		var targetUI:FlxSprite = ui;
-		if (Std.isOfType(ui, FlxUIDropDownMenu)) {
-			var drop:FlxUIDropDownMenu = cast ui;
-			if (drop.header != null && drop.header.button != null)
-				targetUI = drop.header.button;
-		}
-		tooltips.add(targetUI, {
-			title: title,
-			body: body,
-			anchor: anchor,
-			style: {
-				titleWidth: 150,
-				bodyWidth: 150,
-				bodyOffset: FlxPoint.get(5, 5),
-				leftPadding: 5,
-				rightPadding: 5,
-				topPadding: 5,
-				bottomPadding: 5,
-				borderSize: 1,
+		try {
+			var targetUI:FlxSprite = ui;
+			if (Std.isOfType(ui, FlxUIDropDownMenu)) {
+				var drop:FlxUIDropDownMenu = cast ui;
+				if (drop.header != null && drop.header.button != null)
+					targetUI = drop.header.button;
 			}
-		});
+			if (tooltips != null && targetUI != null) {
+				tooltips.add(targetUI, {
+					title: title,
+					body: body,
+					anchor: anchor,
+					style: {
+						titleWidth: 150,
+						bodyWidth: 150,
+						bodyOffset: FlxPoint.get(5, 5),
+						leftPadding: 5,
+						rightPadding: 5,
+						topPadding: 5,
+						bottomPadding: 5,
+						borderSize: 1,
+					}
+				});
+			}
+		} catch (_:Dynamic) {
+		}
 
 		tab_group.add(ui);
 	}
@@ -3406,6 +3438,7 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 		if (data != null && data.length > 0)
 		{
 			File.saveContent(songpath, data);
+			PlayState.SONG.modchartingTools = true;
 			trace("Saved: " + songpath);
 			hasUnsavedChanges = false;
 		}
@@ -3454,6 +3487,336 @@ class ModchartEditorState extends #if (PSYCH && PSYCHVERSION >= "0.7") backend.M
 				text.destroy();
 			}
 		});
+	}
+}
+
+class ModchartEditorHelpSubstate extends MusicBeatSubstate {
+	var pages:Array<{title:String, body:String}> = [];
+	var pageIndex:Int = 0;
+	var titleText:FlxText;
+	var sectionText:FlxText;
+	var bodyText:FlxText;
+	var pageText:FlxText;
+	var prevBtn:FlxUIButton;
+	var nextBtn:FlxUIButton;
+	var diagramGroup:FlxTypedGroup<FlxObject>;
+	var pageDots:Array<FlxSprite> = [];
+
+	static inline final DIAG_X:Float = 665;
+	static inline final DIAG_Y:Float = 148;
+	static inline final DIAG_W:Int = 500;
+	static inline final DIAG_H:Int = 340;
+
+	override public function create() {
+		super.create();
+
+		pages = [
+			{
+				title: "Welcome",
+				body: "Welcome to the Modchart Editor.\n\nCreate and preview modcharts (events and modifiers) directly on top of your song.\n\nWorkflow:\n  1. Add and configure Modifiers\n  2. Place 'set' or 'ease' Events on the grid\n  3. Save your modchart as JSON\n\nClick Next for a quick step-by-step guide."
+			},
+			{
+				title: "1) Basic Controls",
+				body: "- Song Time bar: scrub through the song position.\n- Playback Rate: slow down or speed up playback.\n- Mute Inst / Vocals: toggle audio tracks.\n- Show/Hide Notes: toggle notes and strums.\n- Show/Hide UI: toggle editor panels.\n- Help button: open this guide anytime."
+			},
+			{
+				title: "2) Creating & Selecting Events",
+				body: "- Open the Events tab and click an empty grid cell to create a new event.\n- If an event is already selected, the new one copies its data for quick duplication.\n- Click an existing event to select it.\n- Multiple events on the same spot are stacked.\n- Press Backspace to delete the selected event."
+			},
+			{
+				title: "3) Editing Events",
+				body: "- Event Type:\n    * 'set' changes the value instantly.\n    * 'ease' transitions smoothly over time.\n- Value / Mod: choose the target modifier and value.\n- Ease / Ease Time: used only by 'ease' events.\n- Repeat: repeat the event every N beats.\n- Stacked Events: cycle between overlapping events."
+			},
+			{
+				title: "4) Modifiers, Playfields & Saving",
+				body: "- Modifiers tab: add, select, and configure modifier name, class, type, playfield, and lane.\n- Playfields tab: adjust how many playfields exist.\n- Save / Save As: export your modchart to JSON.\n- Auto-Save: saves periodically when enabled.\n- On exit, you will be prompted if changes are unsaved."
+			}
+		];
+
+		var bg:FlxSprite = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
+		bg.alpha = 0;
+		bg.scrollFactor.set();
+		add(bg);
+		FlxTween.tween(bg, {alpha: 0.72}, 0.3, {ease: FlxEase.quartInOut});
+
+		var cardBorder:FlxSprite = makeBox(68, 38, FlxG.width - 136, FlxG.height - 92, 0xFF3A4660);
+		add(cardBorder);
+		var cardBg:FlxSprite = makeBox(70, 40, FlxG.width - 140, FlxG.height - 96, 0xFF151924);
+		add(cardBg);
+
+		titleText = new FlxText(0, 56, FlxG.width - 160, "Modchart Editor Guide", 34);
+		titleText.setFormat(null, 34, 0xFFFFFFFF, CENTER);
+		titleText.screenCenter(X);
+		titleText.scrollFactor.set();
+		add(titleText);
+
+		sectionText = new FlxText(106, 108, 530, "", 24);
+		sectionText.setFormat(null, 24, 0xFF56CCF2, LEFT);
+		sectionText.scrollFactor.set();
+		add(sectionText);
+
+		bodyText = new FlxText(106, 152, 530, "", 20);
+		bodyText.setFormat(null, 20, 0xFFE2E8F0, LEFT);
+		bodyText.scrollFactor.set();
+		add(bodyText);
+
+		var diagBorder:FlxSprite = makeBox(DIAG_X - 2, DIAG_Y - 2, DIAG_W + 4, DIAG_H + 4, 0xFF2D3748);
+		add(diagBorder);
+		var diagBg:FlxSprite = makeBox(DIAG_X, DIAG_Y, DIAG_W, DIAG_H, 0xFF0D111A);
+		add(diagBg);
+
+		diagramGroup = new FlxTypedGroup<FlxObject>();
+		add(diagramGroup);
+
+		var dotsTotalWidth:Float = (pages.length * 16) + ((pages.length - 1) * 10);
+		var dotStartX:Float = (FlxG.width - dotsTotalWidth) * 0.5;
+		for (i in 0...pages.length) {
+			var dot:FlxSprite = makeBox(dotStartX + i * 26, 514, 16, 8, FlxColor.WHITE);
+			dot.color = 0xFF475569;
+			add(dot);
+			pageDots.push(dot);
+		}
+
+		pageText = new FlxText(0, 528, FlxG.width, "", 16);
+		pageText.setFormat(null, 16, 0xFF94A3B8, CENTER);
+		pageText.scrollFactor.set();
+		add(pageText);
+
+		prevBtn = makeNavButton('Previous', (FlxG.width * 0.25), function() {
+			if (pageIndex > 0) {
+				pageIndex--;
+				updatePage();
+			}
+		});
+		add(prevBtn);
+
+		nextBtn = makeNavButton('Next', (FlxG.width * 0.5), function() {
+			if (pageIndex < pages.length - 1) {
+				pageIndex++;
+				updatePage();
+			}
+		});
+		add(nextBtn);
+
+		var closeBtn:FlxUIButton = makeNavButton('Close', (FlxG.width * 0.75), function() {
+			close();
+		});
+		add(closeBtn);
+
+		updatePage();
+		cameras = [FlxG.cameras.list[FlxG.cameras.list.length - 1]];
+	}
+
+	function makeNavButton(label:String, centerX:Float, onClick:Void->Void):FlxUIButton {
+		var btn:FlxUIButton = new FlxUIButton(0, 578, label, onClick);
+		btn.scale.set(2.2, 2.2);
+		btn.updateHitbox();
+		btn.label.size = 11;
+		btn.autoCenterLabel();
+		btn.x = centerX - (btn.width * 0.5);
+		btn.scrollFactor.set();
+		return btn;
+	}
+
+	function makeBox(x:Float, y:Float, w:Int, h:Int, color:Int):FlxSprite {
+		var s:FlxSprite = new FlxSprite(x, y).makeGraphic(w, h, color, true);
+		s.scrollFactor.set();
+		return s;
+	}
+
+	function addDiagBox(rx:Float, ry:Float, w:Int, h:Int, fillColor:Int, ?borderColor:Int):FlxSprite {
+		if (borderColor != null) {
+			var b = makeBox(DIAG_X + rx - 2, DIAG_Y + ry - 2, w + 4, h + 4, borderColor);
+			diagramGroup.add(b);
+		}
+		var s = makeBox(DIAG_X + rx, DIAG_Y + ry, w, h, fillColor);
+		diagramGroup.add(s);
+		return s;
+	}
+
+	function addDiagText(rx:Float, ry:Float, w:Float, text:String, size:Int, color:Int, align:FlxTextAlign = CENTER):FlxText {
+		var t = new FlxText(DIAG_X + rx, DIAG_Y + ry, w, text, size);
+		t.setFormat(null, size, color, align);
+		t.scrollFactor.set();
+		diagramGroup.add(t);
+		return t;
+	}
+
+	function updatePage() {
+		sectionText.text = pages[pageIndex].title;
+		bodyText.text = pages[pageIndex].body;
+		pageText.text = 'Page ' + (pageIndex + 1) + ' / ' + pages.length;
+		prevBtn.alpha = pageIndex > 0 ? 1 : 0.45;
+		nextBtn.alpha = pageIndex < pages.length - 1 ? 1 : 0.45;
+
+		for (i in 0...pageDots.length) {
+			pageDots[i].color = (i == pageIndex) ? 0xFF56CCF2 : 0xFF475569;
+		}
+
+		diagramGroup.forEach(function(obj:FlxObject) {
+			if (obj != null)
+				obj.destroy();
+		});
+		diagramGroup.clear();
+
+		switch (pageIndex) {
+			case 0: buildOverviewDiagram();
+			case 1: buildControlsDiagram();
+			case 2: buildEventsGridDiagram();
+			case 3: buildSetVsEaseDiagram();
+			case 4: buildPlayfieldsSaveDiagram();
+		}
+	}
+
+	function buildOverviewDiagram() {
+		addDiagText(0, 20, DIAG_W, "MODCHART WORKFLOW", 16, 0xFF94A3B8);
+
+		var labels = ["1. Modifiers", "2. Events", "3. Save JSON"];
+		var subs = ["Define effect\n& target lane", "Place 'set' or\n'ease' on grid", "Export file\nfor PlayState"];
+		var colors = [0xFF2F80ED, 0xFFF2994A, 0xFF27AE60];
+		for (i in 0...3) {
+			var bx:Float = 24 + i * 162;
+			addDiagBox(bx, 74, 128, 92, 0xFF1E293B, colors[i]);
+			addDiagBox(bx, 74, 128, 26, colors[i]);
+			addDiagText(bx, 79, 128, labels[i], 13, 0xFFFFFFFF);
+			addDiagText(bx + 6, 114, 116, subs[i], 13, 0xFFCBD5E1);
+			if (i < 2) {
+				addDiagBox(bx + 134, 118, 22, 4, 0xFF94A3B8);
+				addDiagText(bx + 136, 107, 24, ">", 20, 0xFFFFFFFF);
+			}
+		}
+
+		addDiagBox(28, 210, 444, 96, 0xFF161D2E, 0xFF334155);
+		addDiagText(38, 220, 424, "Live Preview", 14, 0xFF56CCF2, LEFT);
+		var laneColors = [0xFFC24B99, 0xFF00FFFF, 0xFF12FA05, 0xFFF9393F];
+		for (l in 0...4) {
+			var lx:Float = 112 + l * 74;
+			addDiagBox(lx, 246, 46, 46, 0xFF0F172A, laneColors[l]);
+			addDiagBox(lx + 10, 256, 26, 26, laneColors[l]);
+		}
+	}
+
+	function buildControlsDiagram() {
+		addDiagText(0, 18, DIAG_W, "EDITOR CONTROLS MAP", 16, 0xFF94A3B8);
+
+		addDiagBox(26, 60, 448, 228, 0xFF161D2E, 0xFF334155);
+		addDiagText(38, 70, 200, "Song Time", 14, 0xFFE2E8F0, LEFT);
+		addDiagBox(38, 96, 424, 14, 0xFF334155);
+		addDiagBox(38, 96, 195, 14, 0xFF56CCF2);
+		addDiagBox(229, 89, 8, 28, 0xFFFFFFFF);
+
+		addDiagBox(38, 134, 132, 54, 0xFF1E293B, 0xFF475569);
+		addDiagText(42, 142, 124, "Playback Rate", 12, 0xFF94A3B8);
+		addDiagText(42, 162, 124, "1.0x", 15, 0xFFFFFFFF);
+
+		addDiagBox(184, 134, 132, 54, 0xFF1E293B, 0xFF475569);
+		addDiagText(188, 142, 124, "Audio Mute", 12, 0xFF94A3B8);
+		addDiagText(188, 162, 124, "Inst / Vocals", 13, 0xFFFFFFFF);
+
+		addDiagBox(330, 134, 132, 54, 0xFF1E293B, 0xFF475569);
+		addDiagText(334, 142, 124, "Visibility", 12, 0xFF94A3B8);
+		addDiagText(334, 162, 124, "Notes / UI", 13, 0xFFFFFFFF);
+
+		addDiagBox(330, 212, 132, 46, 0xFF0E7490, 0xFF56CCF2);
+		addDiagText(330, 226, 132, "Help", 16, 0xFFFFFFFF);
+		addDiagBox(38, 224, 278, 22, 0xFF0D111A);
+		addDiagText(42, 226, 270, "Click Help anytime to reopen ->", 13, 0xFF56CCF2, RIGHT);
+
+		addDiagText(26, 300, 448, "Tip: Scrub the Song Time bar to inspect any beat.", 13, 0xFF94A3B8);
+	}
+
+	function buildEventsGridDiagram() {
+		addDiagText(0, 18, DIAG_W, "EVENTS GRID & STACKING", 16, 0xFF94A3B8);
+
+		var gx:Float = 46;
+		var gy:Float = 60;
+		var cellW:Int = 66;
+		var cellH:Int = 48;
+		for (row in 0...4) {
+			for (col in 0...4) {
+				var fill = ((row + col) % 2 == 0) ? 0xFF1A2234 : 0xFF141B2A;
+				addDiagBox(gx + col * cellW, gy + row * cellH, cellW - 2, cellH - 2, fill, 0xFF28344D);
+			}
+		}
+
+		// Selected event
+		addDiagBox(gx + 1 * cellW + 8, gy + 1 * cellH + 8, cellW - 18, cellH - 18, 0xFF2F80ED, 0xFF56CCF2);
+		addDiagText(gx + 1 * cellW, gy + 1 * cellH + 16, cellW - 2, "SEL", 12, 0xFFFFFFFF);
+
+		// Copy arrow to empty cell
+		addDiagBox(gx + 2 * cellW - 6, gy + 1 * cellH + 22, 16, 4, 0xFF56CCF2);
+		addDiagBox(gx + 2 * cellW + 8, gy + 1 * cellH + 8, cellW - 18, cellH - 18, 0xFF1E3A5F, 0xFF56CCF2);
+		addDiagText(gx + 2 * cellW, gy + 1 * cellH + 16, cellW - 2, "NEW", 12, 0xFF56CCF2);
+
+		// Stacked events
+		addDiagBox(gx + 0 * cellW + 14, gy + 3 * cellH + 4, cellW - 22, cellH - 18, 0xFF8B5CF6);
+		addDiagBox(gx + 0 * cellW + 10, gy + 3 * cellH + 8, cellW - 22, cellH - 18, 0xFFF2994A);
+		addDiagBox(gx + 0 * cellW + 6, gy + 3 * cellH + 12, cellW - 22, cellH - 18, 0xFF27AE60, 0xFFFFFFFF);
+		addDiagText(gx + 0 * cellW + 6, gy + 3 * cellH + 16, cellW - 22, "x3", 12, 0xFFFFFFFF);
+
+		// Legend on right
+		addDiagBox(332, 68, 18, 18, 0xFF2F80ED, 0xFF56CCF2);
+		addDiagText(358, 68, 128, "Selected event", 13, 0xFFE2E8F0, LEFT);
+		addDiagBox(332, 108, 18, 18, 0xFF1E3A5F, 0xFF56CCF2);
+		addDiagText(358, 108, 128, "Click = copy", 13, 0xFFE2E8F0, LEFT);
+		addDiagBox(332, 148, 18, 18, 0xFF27AE60, 0xFFFFFFFF);
+		addDiagText(358, 148, 128, "Stacked events", 13, 0xFFE2E8F0, LEFT);
+		addDiagBox(332, 188, 18, 18, 0xFFEF4444);
+		addDiagText(358, 188, 128, "Backspace: del", 13, 0xFFE2E8F0, LEFT);
+
+		addDiagText(26, 282, 448, "Tip: Click an empty cell while an event is selected to clone it.", 13, 0xFF94A3B8);
+	}
+
+	function buildSetVsEaseDiagram() {
+		addDiagText(0, 18, DIAG_W, "'set' VS 'ease' TRANSITION", 16, 0xFF94A3B8);
+
+		// 'set' graph
+		addDiagBox(30, 56, 440, 114, 0xFF161D2E, 0xFF334155);
+		addDiagText(42, 64, 220, "SET  (instant jump)", 14, 0xFFF2994A, LEFT);
+		addDiagBox(54, 152, 392, 2, 0xFF475569);
+		addDiagBox(54, 144, 170, 5, 0xFFF2994A);
+		addDiagBox(224, 92, 5, 57, 0xFFF2994A);
+		addDiagBox(224, 92, 222, 5, 0xFFF2994A);
+
+		// 'ease' graph
+		addDiagBox(30, 188, 440, 118, 0xFF161D2E, 0xFF334155);
+		addDiagText(42, 196, 260, "EASE  (smooth over Ease Time)", 14, 0xFF56CCF2, LEFT);
+		addDiagBox(54, 288, 392, 2, 0xFF475569);
+		var steps:Int = 48;
+		for (i in 0...steps) {
+			var t:Float = i / (steps - 1);
+			var yVal:Float = FlxEase.quadInOut(t);
+			var px:Float = 54 + t * 388;
+			var py:Float = 282 - yVal * 54;
+			addDiagBox(px, py, 6, 6, 0xFF56CCF2);
+		}
+		addDiagText(54, 294, 392, "Time (beats) ->", 11, 0xFF94A3B8, RIGHT);
+	}
+
+	function buildPlayfieldsSaveDiagram() {
+		addDiagText(0, 18, DIAG_W, "PLAYFIELDS & SAVING", 16, 0xFF94A3B8);
+
+		var laneColors = [0xFFC24B99, 0xFF00FFFF, 0xFF12FA05, 0xFFF9393F];
+		for (pf in 0...2) {
+			var px:Float = 34 + pf * 226;
+			addDiagBox(px, 60, 204, 128, 0xFF161D2E, 0xFF334155);
+			addDiagText(px + 10, 68, 184, 'Playfield $pf', 14, 0xFF56CCF2, LEFT);
+			for (l in 0...4) {
+				var lx:Float = px + 18 + l * 44;
+				addDiagBox(lx, 102, 34, 34, 0xFF0F172A, laneColors[l]);
+				addDiagBox(lx + 7, 109, 20, 20, laneColors[l]);
+				addDiagBox(lx + 15, 140, 4, 36, 0xFF334155);
+			}
+		}
+
+		// Arrow down to JSON file card
+		addDiagBox(248, 198, 4, 26, 0xFF27AE60);
+		addDiagText(238, 212, 24, "v", 18, 0xFF27AE60);
+
+		addDiagBox(90, 236, 320, 74, 0xFF1E293B, 0xFF27AE60);
+		addDiagBox(90, 236, 8, 74, 0xFF27AE60);
+		addDiagText(114, 248, 280, "modchart.json", 18, 0xFFFFFFFF, LEFT);
+		addDiagText(114, 276, 280, "Save / Save As  |  Auto-Save", 13, 0xFF86EFAC, LEFT);
 	}
 }
 

@@ -25,6 +25,9 @@ class Perspective3DRenderer {
 	static var _uvt:DrawData<Float> = new DrawData<Float>(12, true);
 
 	public static function draw(sprite:FlxSprite, noteData:NotePositionData):Void {
+		if (noteData.alpha <= 0 || sprite.alpha <= 0)
+			return;
+
 		var fr = sprite.frame.frame;
 		if (fr.width <= 0 || fr.height <= 0)
 			return;
@@ -70,10 +73,18 @@ class Perspective3DRenderer {
 				continue;
 			var cx:Float = worldCX - cam.scroll.x * sprite.scrollFactor.x;
 			var cy:Float = worldCY - cam.scroll.y * sprite.scrollFactor.y;
+			var minX = Math.POSITIVE_INFINITY, minY = minX, maxX = Math.NEGATIVE_INFINITY, maxY = maxX;
 			for (i in 0...4) {
-				_verts[i * 2] = cx + _rotX[i];
-				_verts[i * 2 + 1] = cy + _rotY[i];
+				var vx = cx + _rotX[i], vy = cy + _rotY[i];
+				_verts[i * 2] = vx;
+				_verts[i * 2 + 1] = vy;
+				if (vx < minX) minX = vx;
+				if (vx > maxX) maxX = vx;
+				if (vy < minY) minY = vy;
+				if (vy > maxY) maxY = vy;
 			}
+			if (maxX <= 0 || minX >= cam.width || maxY <= 0 || minY >= cam.height)
+				continue;
 			cam.drawTriangles(sprite.graphic, _verts, _triIndices, _uvt, _colors, null, sprite.blend, false, sprite.antialiasing, sprite.colorTransform, sprite.shader);
 		}
 	}

@@ -84,7 +84,15 @@ class NoteMovement
         for (i in 0...game.strumLineNotes.members.length)
         {
             var strum = game.strumLineNotes.members[i];
-            if (strum == null) continue;
+            if (strum == null) {
+                defaultSkewX.push(0);
+                defaultSkewY.push(0);
+                defaultStrumX.push(0);
+                defaultStrumY.push(0);
+                defaultScale.push(0.7);
+                arrowSizes.push(160 * 0.7);
+                continue;
+            }
             defaultSkewX.push(strum.skew.x);
             defaultSkewY.push(strum.skew.y);
             defaultStrumX.push(strum.x);

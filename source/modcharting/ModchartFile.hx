@@ -99,88 +99,70 @@ class ModchartFile {
 		#if PSYCH
 		try {
 			#if sys
-			#if MODS_ALLOWED
-			if (FileSystem.exists(moddyFileMods) && difficulty.toLowerCase() != null)
-				hasDifficultyModchart = true;
-			if (FileSystem.exists(moddyFileMods2) && !FileSystem.exists(moddyFileMods))
-				hasDifficultyModchart = false;
-			else if (FileSystem.exists(moddyFileMods2) && difficulty.toLowerCase() == null && !FileSystem.exists(moddyFileMods))
-				hasDifficultyModchart = false;
-			#end
-
-			if (FileSystem.exists(moddyFile) && difficulty.toLowerCase() != null)
-				hasDifficultyModchart = true;
-			if (FileSystem.exists(moddyFile) && !FileSystem.exists(moddyFile))
-				hasDifficultyModchart = false;
-			else if (FileSystem.exists(moddyFile2) && difficulty.toLowerCase() == null && !FileSystem.exists(moddyFile))
-				hasDifficultyModchart = false;
+			var lowerDiff:String = (difficulty == null ? '' : difficulty.toLowerCase());
+			var hasDiffName:Bool = lowerDiff != null && lowerDiff != '';
 
 			#if MODS_ALLOWED
-			if (hasDifficultyModchart) {
+			var hasDifficultyModchartMods:Bool = hasDiffName && FileSystem.exists(moddyFileMods);
+			if (hasDifficultyModchartMods) {
 				rawJson = File.getContent(moddyFileMods).trim();
-				folderShit = moddyFileMods.replace('modchart-' + difficulty.toLowerCase() + '.json', "customMods/");
-
-				trace('${difficulty} Modchart Found In Mods! loading modchart-${difficulty.toLowerCase()}.json');
-			} else {
+				folderShit = moddyFileMods.replace('modchart-' + lowerDiff + '.json', "customMods/");
+				hasDifficultyModchart = true;
+				trace('${difficulty} Modchart Found In Mods! loading modchart-${lowerDiff}.json');
+			} else if (FileSystem.exists(moddyFileMods2)) {
 				rawJson = File.getContent(moddyFileMods2).trim();
 				folderShit = moddyFileMods2.replace('modchart.json', "customMods/");
-
+				hasDifficultyModchart = false;
 				trace('${difficulty} Modchart Has Not Been Found In Mods! loading modchart.json');
 			}
 			#end
 
-			if (hasDifficultyModchart) {
-				rawJson = File.getContent(moddyFile).trim();
-				folderShit = moddyFile.replace('modchart-' + difficulty.toLowerCase() + '.json', "customMods/");
-
-				trace('${difficulty} Modchart Found! loading modchart-${difficulty.toLowerCase()}.json');
-			} else {
-				rawJson = File.getContent(moddyFile2).trim();
-				folderShit = moddyFile2.replace('modchart.json', "customMods/");
-
-				trace('${difficulty} Modchart Has Not Been Found! loading modchart.json');
+			if (rawJson == null) {
+				var hasDifficultyModchartFile:Bool = hasDiffName && FileSystem.exists(moddyFile);
+				if (hasDifficultyModchartFile) {
+					rawJson = File.getContent(moddyFile).trim();
+					folderShit = moddyFile.replace('modchart-' + lowerDiff + '.json', "customMods/");
+					hasDifficultyModchart = true;
+					trace('${difficulty} Modchart Found! loading modchart-${lowerDiff}.json');
+				} else if (FileSystem.exists(moddyFile2)) {
+					rawJson = File.getContent(moddyFile2).trim();
+					folderShit = moddyFile2.replace('modchart.json', "customMods/");
+					hasDifficultyModchart = false;
+					trace('${difficulty} Modchart Has Not Been Found! loading modchart.json');
+				}
 			}
 			#else
-			#if MODS_ALLOWED
-			if (Assets.exists(moddyFileMods) && difficulty.toLowerCase() != null)
-				hasDifficultyModchart = true;
-			if (Assets.exists(moddyFileMods2) && !Assets.exists(moddyFileMods))
-				hasDifficultyModchart = false;
-			else if (Assets.exists(moddyFileMods2) && difficulty.toLowerCase() == null && !Assets.exists(moddyFileMods))
-				hasDifficultyModchart = false;
-			#end
-
-			if (Assets.exists(moddyFile) && difficulty.toLowerCase() != null)
-				hasDifficultyModchart = true;
-			if (Assets.exists(moddyFile) && !Assets.exists(moddyFile))
-				hasDifficultyModchart = false;
-			else if (Assets.exists(moddyFile2) && difficulty.toLowerCase() == null && !Assets.exists(moddyFile))
-				hasDifficultyModchart = false;
+			var lowerDiff:String = (difficulty == null ? '' : difficulty.toLowerCase());
+			var hasDiffName:Bool = lowerDiff != null && lowerDiff != '';
 
 			#if MODS_ALLOWED
-			if (hasDifficultyModchart) {
-				rawJson = File.getContent(moddyFileMods).trim();
-				folderShit = moddyFileMods.replace('modchart-' + difficulty.toLowerCase() + '.json', "customMods/");
-
-				trace('${difficulty} Modchart Found In Mods! loading modchart-${difficulty.toLowerCase()}.json');
-			} else {
-				rawJson = File.getContent(moddyFileMods2).trim();
+			var hasDifficultyModchartMods:Bool = hasDiffName && Assets.exists(moddyFileMods);
+			if (hasDifficultyModchartMods) {
+				rawJson = Assets.getText(moddyFileMods).trim();
+				folderShit = moddyFileMods.replace('modchart-' + lowerDiff + '.json', "customMods/");
+				hasDifficultyModchart = true;
+				trace('${difficulty} Modchart Found In Mods! loading modchart-${lowerDiff}.json');
+			} else if (Assets.exists(moddyFileMods2)) {
+				rawJson = Assets.getText(moddyFileMods2).trim();
 				folderShit = moddyFileMods2.replace('modchart.json', "customMods/");
-
+				hasDifficultyModchart = false;
 				trace('${difficulty} Modchart Has Not Been Found In Mods! loading modchart.json');
 			}
 			#end
 
-			if (hasDifficultyModchart) {
-				rawJson = File.getContent(moddyFile).trim();
-				folderShit = moddyFile.replace('modchart-' + difficulty.toLowerCase() + '.json', "customMods/");
-
-				trace('${difficulty} Modchart Found! loading modchart-${difficulty.toLowerCase()}.json');
-			} else {
-				rawJson = File.getContent(moddyFile2).trim();
-				folderShit = moddyFile2.replace('modchart.json', "customMods/");
-
-				trace('${difficulty} Modchart Has Not Been Found! loading modchart.json');
+			if (rawJson == null) {
+				var hasDifficultyModchartFile:Bool = hasDiffName && Assets.exists(moddyFile);
+				if (hasDifficultyModchartFile) {
+					rawJson = Assets.getText(moddyFile).trim();
+					folderShit = moddyFile.replace('modchart-' + lowerDiff + '.json', "customMods/");
+					hasDifficultyModchart = true;
+					trace('${difficulty} Modchart Found! loading modchart-${lowerDiff}.json');
+				} else if (Assets.exists(moddyFile2)) {
+					rawJson = Assets.getText(moddyFile2).trim();
+					folderShit = moddyFile2.replace('modchart.json', "customMods/");
+					hasDifficultyModchart = false;
+					trace('${difficulty} Modchart Has Not Been Found! loading modchart.json');
+				}
 			}
 			#end
 		} catch (e:Dynamic) {
@@ -190,21 +172,25 @@ class ModchartFile {
 
 		if (rawJson == null) {
 			try {
-				hasDifficultyModchart = openfl.utils.Assets.exists(Paths.json("song data/" + folder + '/modchart-' + difficulty.toLowerCase()));
+				var lowerDiff:String = (difficulty == null ? '' : difficulty.toLowerCase());
+				var hasDiffName:Bool = lowerDiff != null && lowerDiff != '';
+				var diffJsonPath = Paths.json("song data/" + folder + '/modchart-' + lowerDiff);
+				hasDifficultyModchart = hasDiffName && openfl.utils.Assets.exists(diffJsonPath);
 				#if MODS_ALLOWED
 				if (hasDifficultyModchart) {
 					#if LEATHER
-					filePath = folderShit = PolymodAssets.getPath(filePath.replace('modchart-' + difficulty.toLowerCase() + '.json', "customMods/"));
+					filePath = Paths.json("song data/" + folder + '/modchart-' + lowerDiff);
+					folderShit = PolymodAssets.getPath(filePath.replace('modchart-' + lowerDiff + '.json', "customMods/"));
 					#else
-					filePath = Paths.modsJson(folder + '/modchart-' + difficulty.toLowerCase());
-					folderShit = filePath.replace('modchart-' + difficulty.toLowerCase() + '.json', "customMods/");
+					filePath = Paths.modsJson(folder + '/modchart-' + lowerDiff);
+					folderShit = filePath.replace('modchart-' + lowerDiff + '.json', "customMods/");
 					#end
 
-					trace('${difficulty} Modchart FolderShit Found In Mods! loading modchart-${difficulty.toLowerCase()}.json');
+					trace('${difficulty} Modchart FolderShit Found In Mods! loading modchart-${lowerDiff}.json');
 				} else {
 					#if LEATHER
 					filePath = Paths.json("song data/" + folder + '/modchart');
-					folderShit = Asset.getPath(filePath.replace('modchart.json', "customMods/"));
+					folderShit = PolymodAssets.getPath(filePath.replace('modchart.json', "customMods/"));
 					#else
 					filePath = Paths.modsJson(folder + '/modchart');
 					folderShit = filePath.replace('modchart.json', "customMods/");
@@ -214,29 +200,31 @@ class ModchartFile {
 				}
 				#end
 
-				if (hasDifficultyModchart) {
-					#if LEATHER
-					filePath = Paths.json("song data/" + folder + '/modchart-' + difficulty.toLowerCase());
-					folderShit = Paths.getModPath(filePath.replace('modchart-' + difficulty.toLowerCase() + '.json', "customMods/"));
-					#else
-					filePath = Paths.json(folder + '/modchart-' + difficulty.toLowerCase());
-					folderShit = filePath.replace('modchart-' + difficulty.toLowerCase() + '.json', "customMods/");
-					#end
+				if (rawJson == null) {
+					if (hasDifficultyModchart) {
+						#if LEATHER
+						filePath = Paths.json("song data/" + folder + '/modchart-' + lowerDiff);
+						folderShit = Paths.getModPath(filePath.replace('modchart-' + lowerDiff + '.json', "customMods/"));
+						#else
+						filePath = Paths.json(folder + '/modchart-' + lowerDiff);
+						folderShit = filePath.replace('modchart-' + lowerDiff + '.json', "customMods/");
+						#end
 
-					trace('${difficulty} Modchart FolderShit Found! loading modchart-${difficulty.toLowerCase()}.json');
-				} else {
-					#if LEATHER
-					filePath = Paths.json("song data/" + folder + '/modchart');
-					folderShit = Paths.getModPath(filePath.replace('modchart.json', "customMods/"));
-					#else
-					filePath = Paths.json(folder + '/modchart');
-					folderShit = filePath.replace('modchart.json', "customMods/");
-					#end
+						trace('${difficulty} Modchart FolderShit Found! loading modchart-${lowerDiff}.json');
+					} else {
+						#if LEATHER
+						filePath = Paths.json("song data/" + folder + '/modchart');
+						folderShit = Paths.getModPath(filePath.replace('modchart.json', "customMods/"));
+						#else
+						filePath = Paths.json(folder + '/modchart');
+						folderShit = filePath.replace('modchart.json', "customMods/");
+						#end
 
-					trace('${difficulty} Modchart Has No FolderShit Found! loading modchart.json');
+						trace('${difficulty} Modchart Has No FolderShit Found! loading modchart.json');
+					}
 				}
 			} catch (e:Dynamic) {
-				trace(e, ERROR);
+				trace('[ModchartFile] fallback load error: ' + e);
 			}
 
 			trace(filePath);
